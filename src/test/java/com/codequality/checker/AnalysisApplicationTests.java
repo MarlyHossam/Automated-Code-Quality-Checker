@@ -66,7 +66,7 @@ class AnalysisApplicationTests {
             assertThat(engine.path("purpose").asText()).isNotBlank();
             assertThat(engine.path("implemented").isBoolean()).isTrue();
             assertThat(engine.path("implemented").asBoolean())
-                    .isEqualTo(engine.path("id").asText().equals("CUSTOM_LOGIC"));
+                    .isEqualTo(!engine.path("id").asText().equals("PMD_CPD"));
         });
     }
 
@@ -129,7 +129,9 @@ class AnalysisApplicationTests {
     void skipsCustomLogicChecksWhenSourceCannotBeParsed() {
         var response = post(Map.of("fileName", "Main.java", "sourceCode", "class Main {"));
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody().path("totalDefects").asInt(-1)).isZero();
+        assertThat(response.getBody().path("totalDefects").asInt(-1)).isEqualTo(1);
+        assertThat(response.getBody().path("defects")).singleElement()
+                .satisfies(finding -> assertThat(finding.path("engine").asText()).isEqualTo("JAVA_COMPILER"));
     }
 
     @ParameterizedTest

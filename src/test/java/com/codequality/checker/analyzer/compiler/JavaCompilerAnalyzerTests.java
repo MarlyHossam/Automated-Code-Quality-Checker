@@ -64,8 +64,8 @@ class JavaCompilerAnalyzerTests {
     }
 
     @Test
-    void engineRemainsDisabledDuringDevelopment() {
-        assertFalse(analyzer.isImplemented());
+    void compilerEngineIsEnabled() {
+        assertTrue(analyzer.isImplemented());
     }
 
     @Test
