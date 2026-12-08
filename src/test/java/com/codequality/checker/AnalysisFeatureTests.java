@@ -213,6 +213,34 @@ class AnalysisFeatureTests {
     }
 
     @Test
+    void keepsTwoCpdGroupsThatStartAtTheSameLineAndColumn() {
+        // Real CPD output: two match groups anchored at 4:9 with different token counts and occurrence ranges.
+        Defect groupA = cpd(4, 9, "30 tokens are duplicated in 3 places: 4:9-10:28, 16:9-22:28, 27:9-33:28.");
+        Defect groupB = cpd(4, 9, "34 tokens are duplicated in 2 places: 4:9-11:18, 27:9-34:18.");
+        var service = new AnalysisService(List.of(engine(DetectionEngine.PMD_CPD, (file, source) -> List.of(groupA, groupB))));
+
+        AnalysisResponse report = service.analyze(REQUEST);
+
+        assertThat(report.duplicatesRemoved()).isZero();
+        assertThat(report.defects()).extracting(Defect::description)
+                .containsExactly(groupA.description(), groupB.description());
+    }
+
+    @Test
+    void stillRemovesTheSameCpdGroupReportedTwiceWithDifferentIds() {
+        Defect original = cpd(4, 9, "30 tokens are duplicated in 2 places: 4:9-10:28, 16:9-22:28.");
+        Defect sameGroup = cpd(4, 9, "30 tokens are duplicated in 2 places: 4:9-10:28, 16:9-22:28.");
+        assertThat(original.id()).isNotEqualTo(sameGroup.id());
+        var service = new AnalysisService(List.of(engine(DetectionEngine.PMD_CPD, (file, source) -> List.of(original, sameGroup))));
+
+        AnalysisResponse report = service.analyze(REQUEST);
+
+        assertThat(run(report, DetectionEngine.PMD_CPD).defectsFound()).isEqualTo(2);
+        assertThat(report.duplicatesRemoved()).isEqualTo(1);
+        assertThat(report.defects()).containsExactly(original.withEngine(DetectionEngine.PMD_CPD));
+    }
+
+    @Test
     void mergesSameEngineFindingsAtTheSameColumn() {
         List<Defect> unique = DefectDeduplicator.deduplicate(List.of(
                 attributed(DetectionEngine.PMD_CPD, "Empty block", Severity.LOW, 3, 19),
@@ -353,6 +381,11 @@ class AnalysisFeatureTests {
     private static Defect defect(String name, DefectType category, Severity severity, int line, Integer column) {
         return new Defect(UUID.randomUUID(), name, category, severity, "Main.java", line, column,
                 name + " description", "Fix " + name);
+    }
+
+    private static Defect cpd(int line, int column, String description) {
+        return new Defect(UUID.randomUUID(), "Duplicated code", DefectType.MAINTAINABILITY, Severity.MEDIUM,
+                "Main.java", line, column, description, "Extract the repeated code into a method.");
     }
 
     private static Defect attributed(DetectionEngine engine, String name, Severity severity, int line, int column) {
