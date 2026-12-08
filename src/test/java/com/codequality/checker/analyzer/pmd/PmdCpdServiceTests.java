@@ -17,6 +17,10 @@ import com.codequality.checker.dto.EngineRun;
 import com.codequality.checker.model.Defect;
 import com.codequality.checker.model.DetectionEngine;
 import com.codequality.checker.service.AnalysisService;
+import com.codequality.checker.service.ReportPdfService;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
+import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -80,7 +84,7 @@ class PmdCpdServiceTests {
     }
 
     @Test
-    void serviceKeepsPartialStatusWithZeroFindingsAndMarksTheScoreAsPartial() {
+    void serviceKeepsPartialStatusWithZeroFindingsAndMarksTheScoreAsPartial() throws IOException {
         var report = integrated(analyzer, BROKEN);
 
         assertThat(report.defects()).isEmpty();
@@ -89,6 +93,25 @@ class PmdCpdServiceTests {
         assertThat(run(report).message()).isEqualTo(PMD_PARSE_FAILED);
         assertThat(report.qualityScore().partialCoverage()).isTrue();
         assertThat(report.qualityScore().score()).isEqualTo(100);
+
+        try (var reader = new PdfReader(new ReportPdfService().render(report))) {
+            String firstPage = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+            assertThat(firstPage).contains("100/100", "Partial coverage:", "Partial", PMD_PARSE_FAILED);
+        }
+    }
+
+    @Test
+    void distinguishesSuccessfulEmptyReportsFromFailedReports() {
+        var success = integrated(analyzer, "class Clean {}");
+        assertThat(run(success).status()).isEqualTo(EngineRun.Status.COMPLETED);
+        assertThat(success.defects()).isEmpty();
+        assertThat(success.qualityScore().score()).isEqualTo(100);
+
+        var failure = integrated(analyzer, "class Broken { String value = \"unterminated;\n}");
+        assertThat(run(failure).status()).isEqualTo(EngineRun.Status.FAILED);
+        assertThat(run(failure).message()).isEqualTo("PMD rules and duplicate code checks could not be completed.");
+        assertThat(failure.defects()).isEmpty();
+        assertThat(failure.qualityScore().score()).isNull();
     }
 
     @Test
@@ -122,6 +145,7 @@ class PmdCpdServiceTests {
                 .containsExactly(tuple(DUPLICATE, 4, 9, shorter), tuple(DUPLICATE, 4, 9, longer));
 
         var report = integrated(analyzer, source);
+        // Known shared defect. After the shared fix, both descriptions should survive and duplicatesRemoved should be zero.
         assertThat(run(report).defectsFound()).isEqualTo(2);
         assertThat(report.duplicatesRemoved()).isEqualTo(1);
         assertThat(report.defects()).extracting(Defect::description).containsExactly(shorter);

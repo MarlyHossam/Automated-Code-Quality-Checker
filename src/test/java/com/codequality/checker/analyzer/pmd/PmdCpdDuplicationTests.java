@@ -126,6 +126,14 @@ class PmdCpdDuplicationTests {
     }
 
     @Test
+    void honorsLegacyCpdAnnotationDirectivesAndResumesDetection() {
+        String source = source(method(1, THIRTY) + "    @SuppressWarnings(\"CPD-START\")\n"
+                + method(2, THIRTY) + "    @SuppressWarnings(\"CPD-END\")\n" + method(3, THIRTY));
+        assertThat(duplicates("Example.java", source)).singleElement().satisfies(defect ->
+                assertDuplicate(defect, "Example.java", 4, 9, 30, 2, "4:9-10:28, 28:9-34:28"));
+    }
+
+    @Test
     void ignoresPackageImportsAndSemicolonsInTheJavaTokenStream() throws IOException {
         String preamble = "package samples;\nimport java.util.List;\n";
         String source = preamble + source(method(1, THIRTY) + method(2, THIRTY.replace(";\n", ";;\n")));

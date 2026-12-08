@@ -43,7 +43,8 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
     private static final Map<String, FindingDetails> FINDINGS = Map.ofEntries(
             Map.entry("UnusedLocalVariable", new FindingDetails(
                     "Unused local variable", DefectType.VARIABLE_DATA, Severity.LOW,
-                    "Remove the unused local variable and its assignments. Preserve any expression side effects.")),
+                    "Remove the unused local variable and its assignments when safe. "
+                            + "Preserve side effects, including automatic resource cleanup.")),
             Map.entry("UnusedPrivateField", new FindingDetails(
                     "Unused private field", DefectType.VARIABLE_DATA, Severity.LOW,
                     "Remove the unused private field and any writes to it. Preserve any expression side effects.")),
