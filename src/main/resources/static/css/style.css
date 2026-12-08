@@ -63,7 +63,7 @@ button:hover:not(:disabled), .button:hover { background: #273a56; text-decoratio
 button:disabled { opacity: .6; cursor: default; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .panel, .stat { border: 1px solid var(--border); border-radius: 12px; background: var(--panel); padding: 20px; min-width: 0; }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 14px; margin-bottom: 18px; }
 .stat span { display: block; color: var(--muted); }
 .stat strong { font-size: 30px; font-variant-numeric: tabular-nums; }
 .high { color: var(--high); }
@@ -132,16 +132,30 @@ th, td { padding: 10px; text-align: left; vertical-align: top; border-bottom: 1p
 td:first-child { overflow-wrap: anywhere; min-width: 180px; }
 summary { cursor: pointer; }
 details p { margin-top: 6px; }
+.header-actions, .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.row-actions button { padding: 4px 10px; }
+#report-status { margin: -12px 0 16px; }
+#report-status:empty, #history-status:empty, #compare-status:empty { display: none; }
+#history-status, #compare-status, #engine-run-note { margin-top: 10px; }
+.engine-runs, .compare { margin-top: 18px; }
+.compare-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+.compare-form label { display: grid; gap: 4px; min-width: 0; }
+.compare-form select { min-width: 0; width: 100%; }
+.compare-summary { margin: 16px 0 14px; overflow-wrap: anywhere; }
+.compare-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 18px; }
+.compare-lists h3 { font-size: 15px; margin: 0 0 8px; }
+.defect-list { margin: 0; padding-left: 18px; }
+.defect-list li { margin-bottom: 6px; overflow-wrap: anywhere; }
+.defect-list span { display: block; }
 @media (max-width: 1050px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
     body { display: block; }
     .sidebar { position: static; height: auto; gap: 12px; border-right: 0; border-bottom: 1px solid var(--border); }
     nav { display: flex; flex-wrap: wrap; }
     .overview { grid-template-columns: minmax(0, 1fr); }
-    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 450px) {
-    .filters { grid-template-columns: minmax(0, 1fr); }
+    .filters, .compare-form { grid-template-columns: minmax(0, 1fr); }
     #analyze-code { margin-left: 0; }
     .panel, .stat { padding: 14px; }
 }
