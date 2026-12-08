@@ -17,6 +17,7 @@ import com.github.javaparser.ast.expr.UnaryExpr;
 import com.github.javaparser.ast.stmt.ForStmt;
 import com.github.javaparser.ast.stmt.IfStmt;
 import com.codequality.checker.analyzer.CodeAnalyzer;
+import com.codequality.checker.analyzer.EngineAnalysisResult;
 import com.codequality.checker.model.Defect;
 import com.codequality.checker.model.DefectType;
 import com.codequality.checker.model.DetectionEngine;
@@ -40,10 +41,15 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
 
     @Override
     public List<Defect> analyze(String fileName, String sourceCode) {
+        return analyzeWithStatus(fileName, sourceCode).defects();
+    }
+
+    @Override
+    public EngineAnalysisResult analyzeWithStatus(String fileName, String sourceCode) {
         var configuration = new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21);
         var parsed = new JavaParser(configuration).parse(sourceCode);
         if (!parsed.isSuccessful() || parsed.getResult().isEmpty()) {
-            return List.of();
+            return EngineAnalysisResult.failed("The source could not be parsed, so logic checks were not run.");
         }
 
         var unit = parsed.getResult().orElseThrow();
@@ -68,7 +74,7 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
                         "Replace the divisor with a nonzero value."));
             }
         }
-        return List.copyOf(defects);
+        return EngineAnalysisResult.success(defects);
     }
 
     private static void checkArrayLoop(String fileName, ForStmt loop, List<Defect> defects) {
