@@ -8,9 +8,12 @@ import com.codequality.checker.model.Severity;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.function.Supplier;
 import net.sourceforge.pmd.PMDConfiguration;
 import net.sourceforge.pmd.PmdAnalysis;
 import net.sourceforge.pmd.lang.LanguageVersion;
+import net.sourceforge.pmd.lang.ast.ParseException;
 import net.sourceforge.pmd.lang.document.FileId;
 import net.sourceforge.pmd.lang.document.TextFile;
 import net.sourceforge.pmd.lang.java.JavaLanguageModule;
@@ -18,10 +21,13 @@ import net.sourceforge.pmd.lang.rule.RuleSet;
 import net.sourceforge.pmd.lang.rule.RuleSetLoadException;
 import net.sourceforge.pmd.reporting.Report;
 import net.sourceforge.pmd.reporting.RuleViolation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Analyzes unused variables with PMD's default exemptions. Locals starting with
+ * Runs PMD rules and CPD on one in-memory Java submission.
+ * PMD's default unused-variable exemptions apply. Locals starting with
  * {@code ignored} or {@code unused} are skipped. The private-field rule excludes
  * fields named {@code serialVersionUID} or {@code serialPersistentFields}, and
  * skips fields with declaration annotations or fields declared in annotated types.
@@ -29,8 +35,9 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class PmdCpdAnalyzer implements CodeAnalyzer {
-    private static final FileId SUBMISSION = FileId.fromPathLikeString("Submission.java");
-    private static final LanguageVersion JAVA_21 = JavaLanguageModule.getInstance().getVersion("21");
+    static final FileId SUBMISSION = FileId.fromPathLikeString("Submission.java");
+    static final LanguageVersion JAVA_21 = JavaLanguageModule.getInstance().getVersion("21");
+    private static final Logger LOG = LoggerFactory.getLogger(PmdCpdAnalyzer.class);
     private static final String JAVA_RULESET = "pmd/quality-checker.xml";
     private static final Map<String, FindingDetails> FINDINGS = Map.ofEntries(
             Map.entry("UnusedLocalVariable", new FindingDetails(
@@ -82,6 +89,61 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
 
     @Override
     public List<Defect> analyze(String fileName, String sourceCode) {
+        PmdCpdOutcome outcome = analyzeStages(fileName, sourceCode);
+        if (outcome.completed()) {
+            return outcome.findings();
+        }
+        if (outcome.pmdParseFailed()) {
+            Throwable failure = outcome.pmd().failure();
+            throw new PmdAnalysisException("PMD could not analyze the Java source.",
+                    failure instanceof ParseException ? failure : failure.getCause());
+        }
+        // The legacy caller receives a failure and has no channel for partial findings.
+        if (outcome.pmd().completed()) {
+            throw new PmdAnalysisException("Duplicate code checks could not be completed.", outcome.cpd().failure());
+        }
+        String message = outcome.cpd().completed() ? "PMD rules could not be completed."
+                : "PMD rules and duplicate code checks could not be completed.";
+        throw new PmdAnalysisException(message, outcome.pmd().failure());
+    }
+
+    PmdCpdOutcome analyzeStages(String fileName, String sourceCode) {
+        var pmd = runStage("PMD", () -> new PmdCpdOutcome.Stage(analyzePmd(fileName, sourceCode), null));
+        var cpd = runStage("CPD", () -> analyzeCpd(fileName, sourceCode));
+        return new PmdCpdOutcome(pmd, cpd);
+    }
+
+    PmdCpdOutcome.Stage analyzeCpd(String fileName, String sourceCode) {
+        return CpdDuplicateDetector.analyze(fileName, sourceCode);
+    }
+
+    private static PmdCpdOutcome.Stage runStage(String name, Supplier<PmdCpdOutcome.Stage> stage) {
+        checkCancelled();
+        PmdCpdOutcome.Stage result;
+        try {
+            result = stage.get();
+        } catch (CancellationException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            result = new PmdCpdOutcome.Stage(List.of(), exception);
+        }
+        checkCancelled();
+        if (!result.completed()) {
+            Throwable failure = result.failure();
+            Throwable detail = failure.getCause() == null ? failure : failure.getCause();
+            LOG.warn("{} stage did not complete ({})", name, detail.getClass().getSimpleName());
+        }
+        return result;
+    }
+
+    static void checkCancelled() {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("PMD and duplicate code checks were interrupted.");
+        }
+    }
+
+    List<Defect> analyzePmd(String fileName, String sourceCode) {
+        checkCancelled();
         var configuration = new PMDConfiguration();
         configuration.setDefaultLanguageVersion(JAVA_21);
         configuration.setIgnoreIncrementalAnalysis(true);
@@ -96,6 +158,7 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
             }
 
             Report report = analysis.performAnalysisAndCollectReport();
+            checkCancelled();
             checkReport(report);
             return report.getViolations().stream()
                     .map(violation -> toDefect(fileName, violation))
@@ -112,11 +175,14 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
     private static void checkReport(Report report) {
         if (!report.getConfigurationErrors().isEmpty()) {
             Report.ConfigurationError error = report.getConfigurationErrors().getFirst();
-            throw new PmdAnalysisException("PMD configuration failed for " + error.rule().getName()
-                    + ". " + error.issue());
+            throw new PmdAnalysisException("PMD could not apply the configured rules.",
+                    new IllegalStateException("Configuration failed for " + error.rule().getName() + ". " + error.issue()));
         }
         if (!report.getProcessingErrors().isEmpty()) {
             Report.ProcessingError error = report.getProcessingErrors().getFirst();
+            if (error.getError() instanceof Error failure) {
+                throw failure;
+            }
             throw new PmdAnalysisException("PMD could not analyze the Java source.", error.getError());
         }
     }
