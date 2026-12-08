@@ -31,20 +31,41 @@ import org.springframework.stereotype.Component;
 public class PmdCpdAnalyzer implements CodeAnalyzer {
     private static final FileId SUBMISSION = FileId.fromPathLikeString("Submission.java");
     private static final LanguageVersion JAVA_21 = JavaLanguageModule.getInstance().getVersion("21");
-    private static final String BEST_PRACTICES = "category/java/bestpractices.xml/";
-    private static final String UNUSED_LOCAL_VARIABLE = "UnusedLocalVariable";
-    private static final String UNUSED_PRIVATE_FIELD = "UnusedPrivateField";
-    private static final List<String> BUILT_IN_RULES = List.of(
-            BEST_PRACTICES + UNUSED_LOCAL_VARIABLE, BEST_PRACTICES + UNUSED_PRIVATE_FIELD);
-    private static final Map<String, FindingDetails> FINDINGS = Map.of(
-            UNUSED_LOCAL_VARIABLE, new FindingDetails("Unused local variable", DefectType.VARIABLE_DATA, Severity.LOW,
-                    "Remove the unused local variable and its assignments. Preserve any expression side effects."),
-            UNUSED_PRIVATE_FIELD, new FindingDetails("Unused private field", DefectType.VARIABLE_DATA, Severity.LOW,
-                    "Remove the unused private field and any writes to it. Preserve any expression side effects."),
-            EmptyConditionalBranchRule.NAME,
-            new FindingDetails("Empty conditional branch", DefectType.LOGIC, Severity.MEDIUM,
+    private static final String JAVA_RULESET = "pmd/quality-checker.xml";
+    private static final Map<String, FindingDetails> FINDINGS = Map.ofEntries(
+            Map.entry("UnusedLocalVariable", new FindingDetails(
+                    "Unused local variable", DefectType.VARIABLE_DATA, Severity.LOW,
+                    "Remove the unused local variable and its assignments. Preserve any expression side effects.")),
+            Map.entry("UnusedPrivateField", new FindingDetails(
+                    "Unused private field", DefectType.VARIABLE_DATA, Severity.LOW,
+                    "Remove the unused private field and any writes to it. Preserve any expression side effects.")),
+            Map.entry(EmptyConditionalBranchRule.NAME, new FindingDetails(
+                    "Empty conditional branch", DefectType.LOGIC, Severity.MEDIUM,
                     "Implement the intended branch behavior or safely remove the unnecessary branch "
-                            + "without changing required program behavior. Preserve any condition side effects."));
+                            + "without changing required program behavior. Preserve any condition side effects.")),
+            Map.entry("ClassNamingConventions", naming("Poor type naming convention",
+                    "Use PascalCase for the type name and update its references consistently.")),
+            Map.entry("MethodNamingConventions", naming("Poor method naming convention",
+                    "Use camelCase for ordinary methods and follow the framework convention for test methods. "
+                            + "Update callers and overrides consistently.")),
+            Map.entry("FieldNamingConventions", naming("Poor field naming convention",
+                    "Use camelCase for nonconstant fields and UPPER_CASE for constants. Update field references.")),
+            Map.entry("LocalVariableNamingConventions", naming("Poor local variable naming convention",
+                    "Use camelCase for the local variable and update all references to it.")),
+            Map.entry("FormalParameterNamingConventions", naming("Poor parameter naming convention",
+                    "Use camelCase for the parameter and update its references consistently.")),
+            Map.entry("TypeParameterNamingConventions", naming("Poor type parameter naming convention",
+                    "Use a single uppercase letter for the type parameter and update its references.")),
+            Map.entry("AvoidDeeplyNestedIfStmts", new FindingDetails(
+                    "Excessive nested conditional statements", DefectType.MAINTAINABILITY, Severity.MEDIUM,
+                    "Simplify the nested conditions with guard clauses, extracted methods, "
+                            + "or equivalent restructuring that preserves behavior.")),
+            Map.entry("NcssCount", new FindingDetails("Long method", DefectType.MAINTAINABILITY, Severity.MEDIUM,
+                    "Split the method into smaller, cohesive methods with clearly defined responsibilities.")),
+            Map.entry("ExcessiveParameterList", new FindingDetails(
+                    "Excessive method parameters", DefectType.MAINTAINABILITY, Severity.MEDIUM,
+                    "Group related values into cohesive objects, simplify responsibilities, "
+                            + "or redesign the method interface to reduce the number of parameters.")));
 
     @Override
     public DetectionEngine engine() {
@@ -59,7 +80,7 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
         configuration.setThreads(0);
 
         try (var analysis = PmdAnalysis.create(configuration)) {
-            analysis.addRuleSets(analysis.newRuleSetLoader().loadFromResources(BUILT_IN_RULES));
+            analysis.addRuleSet(analysis.newRuleSetLoader().loadFromResource(JAVA_RULESET));
             analysis.addRuleSet(RuleSet.forSingleRule(new EmptyConditionalBranchRule()));
 
             if (!analysis.files().addFile(TextFile.forCharSeq(sourceCode, SUBMISSION, JAVA_21))) {
@@ -74,6 +95,10 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
         } catch (RuleSetLoadException exception) {
             throw new PmdAnalysisException("PMD could not load the configured rules.", exception);
         }
+    }
+
+    private static FindingDetails naming(String name, String suggestedSolution) {
+        return new FindingDetails(name, DefectType.MAINTAINABILITY, Severity.LOW, suggestedSolution);
     }
 
     private static void checkReport(Report report) {

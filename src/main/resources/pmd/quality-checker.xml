@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="Java source quality"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">
+    <description>Rules applied to submitted Java source by the PMD engine.</description>
+
+    <rule ref="category/java/bestpractices.xml/UnusedLocalVariable"/>
+    <rule ref="category/java/bestpractices.xml/UnusedPrivateField"/>
+
+    <rule ref="category/java/codestyle.xml/ClassNamingConventions"/>
+    <rule ref="category/java/codestyle.xml/MethodNamingConventions"/>
+    <rule ref="category/java/codestyle.xml/FieldNamingConventions"/>
+    <rule ref="category/java/codestyle.xml/LocalVariableNamingConventions"/>
+    <rule ref="category/java/codestyle.xml/FormalParameterNamingConventions"/>
+    <rule ref="category/java/codestyle.xml/TypeParameterNamingConventions"/>
+
+    <rule name="AvoidDeeplyNestedIfStmts" language="java"
+          class="com.codequality.checker.analyzer.pmd.ConditionalNestingRule"
+          message="This conditional reaches {0} nested if levels.">
+        <description>Checks nested if statements, including those inside explicit else bodies.</description>
+        <priority>3</priority>
+        <properties>
+            <property name="problemDepth" value="3"/>
+        </properties>
+    </rule>
+
+    <rule ref="category/java/design.xml/NcssCount"
+          message="The {0} ''{1}'' has {2} NCSS (threshold 60).">
+        <properties>
+            <property name="methodReportLevel" value="60"/>
+            <property name="violationSuppressXPath" value=".[not(self::MethodDeclaration)]"/>
+        </properties>
+    </rule>
+
+    <rule ref="category/java/design.xml/ExcessiveParameterList"
+          message="This declaration has {0} formal parameters (maximum 6).">
+        <properties>
+            <property name="minimum" value="7"/>
+        </properties>
+    </rule>
+</ruleset>
