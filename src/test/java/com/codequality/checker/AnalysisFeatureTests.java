@@ -1,6 +1,8 @@
 package com.codequality.checker;
 
 import com.codequality.checker.analyzer.CodeAnalyzer;
+import com.codequality.checker.analyzer.EngineAnalysisResult;
+import com.codequality.checker.analyzer.EngineAnalysisStatus;
 import com.codequality.checker.dto.AnalysisRequest;
 import com.codequality.checker.dto.AnalysisResponse;
 import com.codequality.checker.dto.EngineRun;
@@ -11,6 +13,7 @@ import com.codequality.checker.model.Severity;
 import com.codequality.checker.service.AnalysisHistoryService;
 import com.codequality.checker.service.AnalysisNotFoundException;
 import com.codequality.checker.service.AnalysisService;
+import com.codequality.checker.service.DefectDeduplicator;
 import com.codequality.checker.service.QualityScorer;
 import com.codequality.checker.service.ReportPdfService;
 import java.nio.charset.StandardCharsets;
@@ -43,7 +46,8 @@ class AnalysisFeatureTests {
         assertThat(report.totalDefects()).isEqualTo(1);
         assertThat(run(report, DetectionEngine.JAVA_COMPILER).status()).isEqualTo(EngineRun.Status.FAILED);
         assertThat(run(report, DetectionEngine.JAVA_COMPILER).message())
-                .contains("IllegalStateException", "compiler exploded");
+                .isEqualTo("The engine failed during analysis. Technical details were logged on the server.")
+                .doesNotContain("IllegalStateException", "compiler exploded");
         assertThat(run(report, DetectionEngine.CUSTOM_LOGIC).status()).isEqualTo(EngineRun.Status.COMPLETED);
         assertThat(run(report, DetectionEngine.PMD_CPD).status()).isEqualTo(EngineRun.Status.SKIPPED);
         assertThat(report.qualityScore().partialCoverage()).isTrue();
@@ -112,6 +116,129 @@ class AnalysisFeatureTests {
         assertThat(report.severityCounts()).containsEntry(Severity.HIGH, 3).containsEntry(Severity.MEDIUM, 0)
                 .containsEntry(Severity.LOW, 1);
         assertThat(run(report, DetectionEngine.CUSTOM_LOGIC).defectsFound()).isEqualTo(3);
+    }
+
+    @Test
+    void keepsFindingsAndMessageFromAPartialResult() {
+        // PMD succeeded, CPD failed: the engine reports PMD findings as PARTIAL.
+        var service = new AnalysisService(List.of(statusEngine(DetectionEngine.PMD_CPD, (file, source) ->
+                EngineAnalysisResult.partial(List.of(defect("Empty block", DefectType.MAINTAINABILITY, Severity.LOW, 3, 19)),
+                        "CPD duplication checks were not applied."))));
+
+        AnalysisResponse report = service.analyze(REQUEST);
+
+        EngineRun pmd = run(report, DetectionEngine.PMD_CPD);
+        assertThat(pmd.status()).isEqualTo(EngineRun.Status.PARTIAL);
+        assertThat(pmd.message()).isEqualTo("CPD duplication checks were not applied.");
+        assertThat(pmd.defectsFound()).isEqualTo(1);
+        assertThat(report.defects()).singleElement().extracting(Defect::engine).isEqualTo(DetectionEngine.PMD_CPD);
+        assertThat(report.qualityScore().score()).isEqualTo(98);
+        assertThat(report.qualityScore().partialCoverage()).isTrue();
+    }
+
+    @Test
+    void usesTheEnginesOwnMessageForFailedAndSkippedResults() {
+        var service = new AnalysisService(List.of(
+                statusEngine(DetectionEngine.PMD_CPD, (file, source) ->
+                        EngineAnalysisResult.failed("PMD rules were not applied because the source could not be parsed.")),
+                statusEngine(DetectionEngine.JAVA_COMPILER, (file, source) -> EngineAnalysisResult.skipped(null))));
+
+        AnalysisResponse report = service.analyze(REQUEST);
+
+        assertThat(run(report, DetectionEngine.PMD_CPD).status()).isEqualTo(EngineRun.Status.FAILED);
+        assertThat(run(report, DetectionEngine.PMD_CPD).message())
+                .isEqualTo("PMD rules were not applied because the source could not be parsed.");
+        assertThat(run(report, DetectionEngine.JAVA_COMPILER).status()).isEqualTo(EngineRun.Status.SKIPPED);
+        assertThat(run(report, DetectionEngine.JAVA_COMPILER).message()).isEqualTo("The engine did not run for this analysis.");
+        assertThat(report.qualityScore().score()).isNull();
+    }
+
+    @Test
+    void cleansEngineMessagesBeforeShowingThem() {
+        var service = new AnalysisService(List.of(statusEngine(DetectionEngine.PMD_CPD, (file, source) ->
+                EngineAnalysisResult.partial(List.of(), "Line one\n\tline two " + "x".repeat(400)))));
+
+        String message = run(service.analyze(REQUEST), DetectionEngine.PMD_CPD).message();
+
+        assertThat(message).startsWith("Line one line two x").hasSize(300).endsWith("...").doesNotContain("\n", "\t");
+    }
+
+    @Test
+    void rejectsFindingsOnFailedResultsAndAdaptsTheOriginalContract() {
+        assertThatThrownBy(() -> new EngineAnalysisResult(
+                List.of(defect("A", DefectType.LOGIC, Severity.LOW, 1)), EngineAnalysisStatus.FAILED, "x"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        CodeAnalyzer original = engine(DetectionEngine.CUSTOM_LOGIC, (file, source) ->
+                List.of(defect("A", DefectType.LOGIC, Severity.LOW, 1)));
+        var adapted = original.analyzeWithStatus("Main.java", "class Main {}");
+        assertThat(adapted.status()).isEqualTo(EngineAnalysisStatus.SUCCESS);
+        assertThat(adapted.defects()).hasSize(1);
+
+        CodeAnalyzer neither = new CodeAnalyzer() {
+            @Override
+            public DetectionEngine engine() {
+                return DetectionEngine.PMD_CPD;
+            }
+
+            @Override
+            public boolean isImplemented() {
+                return true;
+            }
+        };
+        assertThat(run(new AnalysisService(List.of(neither)).analyze(REQUEST), DetectionEngine.PMD_CPD).status())
+                .isEqualTo(EngineRun.Status.FAILED);
+    }
+
+    @Test
+    void keepsSameEngineFindingsOnOneLineWhenColumnsDiffer() {
+        // if (flag) {} else {} : PMD reports the empty if block and the empty else block on the same line.
+        var service = new AnalysisService(List.of(engine(DetectionEngine.PMD_CPD, (file, source) -> List.of(
+                defect("Empty block", DefectType.MAINTAINABILITY, Severity.LOW, 3, 19),
+                defect("Empty block", DefectType.MAINTAINABILITY, Severity.LOW, 3, 27)))));
+
+        AnalysisResponse report = service.analyze(REQUEST);
+
+        assertThat(report.totalDefects()).isEqualTo(2);
+        assertThat(report.duplicatesRemoved()).isZero();
+        assertThat(report.defects()).extracting(Defect::columnNumber).containsExactly(19, 27);
+    }
+
+    @Test
+    void keepsSeparateCpdMatchGroupsThatShareALine() {
+        List<Defect> unique = DefectDeduplicator.deduplicate(List.of(
+                attributed(DetectionEngine.PMD_CPD, "Duplicated code", Severity.MEDIUM, 12, 5),
+                attributed(DetectionEngine.PMD_CPD, "Duplicated code", Severity.MEDIUM, 12, 40)));
+        assertThat(unique).hasSize(2);
+    }
+
+    @Test
+    void mergesSameEngineFindingsAtTheSameColumn() {
+        List<Defect> unique = DefectDeduplicator.deduplicate(List.of(
+                attributed(DetectionEngine.PMD_CPD, "Empty block", Severity.LOW, 3, 19),
+                attributed(DetectionEngine.PMD_CPD, "empty  BLOCK", Severity.MEDIUM, 3, 19)));
+        assertThat(unique).singleElement().extracting(Defect::severity).isEqualTo(Severity.MEDIUM);
+    }
+
+    @Test
+    void mergesFindingsFromDifferentEnginesEvenWhenColumnsDiffer() {
+        List<Defect> unique = DefectDeduplicator.deduplicate(List.of(
+                attributed(DetectionEngine.JAVA_COMPILER, "Division by zero", Severity.MEDIUM, 4, 18),
+                attributed(DetectionEngine.CUSTOM_LOGIC, "Division by zero", Severity.HIGH, 4, 13)));
+        assertThat(unique).singleElement().satisfies(defect -> {
+            assertThat(defect.severity()).isEqualTo(Severity.HIGH);
+            assertThat(defect.engine()).isEqualTo(DetectionEngine.CUSTOM_LOGIC);
+        });
+    }
+
+    @Test
+    void stillSeparatesSameEngineColumnsAfterAnotherEngineReplacedTheKeptFinding() {
+        List<Defect> unique = DefectDeduplicator.deduplicate(List.of(
+                attributed(DetectionEngine.PMD_CPD, "Empty block", Severity.LOW, 3, 19),
+                attributed(DetectionEngine.CUSTOM_LOGIC, "Empty block", Severity.HIGH, 3, 19),
+                attributed(DetectionEngine.PMD_CPD, "Empty block", Severity.LOW, 3, 27)));
+        assertThat(unique).extracting(Defect::columnNumber).containsExactly(19, 27);
+        assertThat(unique.get(0).engine()).isEqualTo(DetectionEngine.CUSTOM_LOGIC);
     }
 
     @Test
@@ -220,8 +347,36 @@ class AnalysisFeatureTests {
     }
 
     private static Defect defect(String name, DefectType category, Severity severity, int line) {
-        return new Defect(UUID.randomUUID(), name, category, severity, "Main.java", line, null,
+        return defect(name, category, severity, line, null);
+    }
+
+    private static Defect defect(String name, DefectType category, Severity severity, int line, Integer column) {
+        return new Defect(UUID.randomUUID(), name, category, severity, "Main.java", line, column,
                 name + " description", "Fix " + name);
+    }
+
+    private static Defect attributed(DetectionEngine engine, String name, Severity severity, int line, int column) {
+        return defect(name, DefectType.MAINTAINABILITY, severity, line, column).withEngine(engine);
+    }
+
+    private static CodeAnalyzer statusEngine(DetectionEngine id,
+                                             BiFunction<String, String, EngineAnalysisResult> analysis) {
+        return new CodeAnalyzer() {
+            @Override
+            public DetectionEngine engine() {
+                return id;
+            }
+
+            @Override
+            public boolean isImplemented() {
+                return true;
+            }
+
+            @Override
+            public EngineAnalysisResult analyzeWithStatus(String fileName, String sourceCode) {
+                return analysis.apply(fileName, sourceCode);
+            }
+        };
     }
 
     private static CodeAnalyzer engine(DetectionEngine id, BiFunction<String, String, List<Defect>> analysis) {
