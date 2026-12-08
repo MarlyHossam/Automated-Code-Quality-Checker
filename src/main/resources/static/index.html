@@ -15,6 +15,7 @@
             <a href="#dashboard"><span aria-hidden="true">▦</span> Dashboard</a>
             <a href="#analyzer"><span aria-hidden="true">⌘</span> Code Analyzer</a>
             <a href="#report"><span aria-hidden="true">▤</span> Analysis Report</a>
+            <a href="#history"><span aria-hidden="true">↺</span> History</a>
         </nav>
         <div class="mode">
             <label class="mode-switch">
@@ -36,10 +37,14 @@
                 <article class="panel"><h2>Defects by category</h2><div id="dashboard-categories"></div></article>
                 <article class="panel severity-panel"><h2>Severity distribution</h2><div id="severity-chart"></div></article>
             </div>
-            <article class="panel latest"><h2>Latest analysis</h2><div id="latest-analysis"></div></article>
+            <div class="overview latest-row">
+                <article class="panel latest"><h2>Latest analysis</h2><div id="latest-analysis"></div></article>
+                <article class="panel latest"><h2>Quality score</h2><div id="dashboard-score"></div></article>
+            </div>
             <article class="panel engines">
                 <h2>Detection Engines</h2>
                 <p id="engine-status" role="status">Loading live engine status…</p>
+                <p id="engine-run-summary" class="muted" hidden></p>
                 <div id="engine-list" class="engine-list"></div>
             </article>
         </section>
@@ -72,10 +77,25 @@
         <section id="report" data-view hidden>
             <header class="page-header">
                 <div><h1>Analysis Report</h1><p id="report-meta">Run an analysis to create a report.</p></div>
-                <button id="export-report" disabled>Export JSON</button>
+                <div class="header-actions">
+                    <button id="export-report" disabled>Export JSON</button>
+                    <button id="download-pdf" class="primary" disabled>Download PDF</button>
+                </div>
             </header>
+            <p id="report-action-status" role="status" aria-live="polite"></p>
             <div id="report-body" hidden>
+                <div id="report-warning" class="notice warning" role="alert" hidden></div>
                 <div id="report-stats" class="stats"></div>
+                <div class="overview">
+                    <article class="panel"><h2>Quality score</h2><div id="report-score"></div></article>
+                    <article class="panel"><h2>Execution metrics</h2><div id="report-metrics"></div></article>
+                </div>
+                <article class="panel engine-runs">
+                    <h2>Engine execution</h2>
+                    <div class="table-scroll" tabindex="0" role="region" aria-label="Engine execution table">
+                        <table><thead><tr><th scope="col">Engine</th><th scope="col">Status</th><th scope="col">Time</th><th scope="col">Findings</th><th scope="col">Details</th></tr></thead><tbody id="engine-run-rows"></tbody></table>
+                    </div>
+                </article>
                 <article class="panel"><h2>Defects by category</h2><div id="report-categories"></div></article>
                 <article class="panel report-table">
                     <h2>Defect details</h2>
@@ -91,6 +111,28 @@
                 </article>
             </div>
             <article id="report-empty" class="panel empty"><p>Your latest analysis will appear here.</p><a href="#analyzer">Open Code Analyzer</a></article>
+        </section>
+        <section id="history" data-view hidden>
+            <header class="page-header">
+                <div><h1>History</h1><p>Reopen, export or compare saved live analyses. History is shared by everyone using this server.</p></div>
+                <button id="refresh-history">Refresh</button>
+            </header>
+            <p id="history-status" role="status" aria-live="polite"></p>
+            <article class="panel">
+                <h2>Previous analyses</h2>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Analysis history table">
+                    <table><thead><tr><th scope="col">File</th><th scope="col">Analyzed</th><th scope="col">Coverage</th><th scope="col">Score</th><th scope="col">Defects</th><th scope="col">Actions</th></tr></thead><tbody id="history-rows"></tbody></table>
+                </div>
+            </article>
+            <article class="panel compare-panel">
+                <h2>Compare two analyses</h2>
+                <div class="filters compare-form">
+                    <label>Base (before)<select id="compare-base"></select></label>
+                    <label>Target (after)<select id="compare-target"></select></label>
+                    <button id="compare-run" class="primary" disabled>Compare</button>
+                </div>
+                <div id="comparison"></div>
+            </article>
         </section>
     </main>
 </body>

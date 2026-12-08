@@ -16,7 +16,20 @@
         <java.version>21</java.version>
         <pmd.version>7.20.0</pmd.version>
         <javaparser.version>3.27.1</javaparser.version>
+        <openpdf.version>3.0.7</openpdf.version>
+        <antlr4.version>4.13.2</antlr4.version>
     </properties>
+    <dependencyManagement>
+        <dependencies>
+            <!-- PMD brings ANTLR 4.9.3, but Hibernate 6.6 (history persistence) needs the 4.13 runtime.
+                 PMD's Java rules and CPD tokenizer use JavaCC, not ANTLR, so pmd-java is unaffected. -->
+            <dependency>
+                <groupId>org.antlr</groupId>
+                <artifactId>antlr4-runtime</artifactId>
+                <version>${antlr4.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -35,6 +48,22 @@
             <groupId>com.github.javaparser</groupId>
             <artifactId>javaparser-core</artifactId>
             <version>${javaparser.version}</version>
+        </dependency>
+        <!-- Analysis history: Spring Data JPA over an embedded, file-based H2 database. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- PDF report generation. -->
+        <dependency>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>${openpdf.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

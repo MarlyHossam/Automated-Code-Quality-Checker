@@ -132,13 +132,41 @@ th, td { padding: 10px; text-align: left; vertical-align: top; border-bottom: 1p
 td:first-child { overflow-wrap: anywhere; min-width: 180px; }
 summary { cursor: pointer; }
 details p { margin-top: 6px; }
+.notice.warning { background: #33291a; border-color: #8a6a32; color: #ffe2ad; margin-bottom: 18px; }
+.header-actions, .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.row-actions .button, .row-actions button { padding: 4px 10px; }
+#report-action-status:empty, #history-status:empty { display: none; }
+#report-action-status, #history-status { margin: -12px 0 16px; }
+.latest-row { margin-top: 18px; }
+.latest-row .latest { margin-top: 0; }
+.score { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.score strong { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.score span { color: var(--muted); }
+.small { font-size: 13px; margin-top: 10px; }
+.formula { margin-top: 10px; font: 13px/1.5 Consolas, "Liberation Mono", monospace; color: #e9effa; overflow-wrap: anywhere; }
+table.compact { margin-top: 12px; }
+table.compact th, table.compact td { padding: 6px 10px; }
+table.compact td:first-child { min-width: 0; }
+.metrics { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; margin: 0; }
+.metrics dt { color: var(--muted); }
+.metrics dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.engine-runs, .compare-panel { margin-top: 18px; }
+.engine-run { font-size: 13px; }
+.compare-form { grid-template-columns: 1fr 1fr auto; align-items: end; }
+#comparison > * + * { margin-top: 14px; }
+#comparison .stats { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 0; }
+#comparison .notice { margin-bottom: 0; }
+.change-list h3 { font-size: 15px; margin: 0 0 8px; }
+.change-list ul { margin: 0; padding-left: 18px; }
+.change-list li { overflow-wrap: anywhere; }
 @media (max-width: 1050px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
     body { display: block; }
     .sidebar { position: static; height: auto; gap: 12px; border-right: 0; border-bottom: 1px solid var(--border); }
     nav { display: flex; flex-wrap: wrap; }
     .overview { grid-template-columns: minmax(0, 1fr); }
-    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats, #comparison .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .compare-form { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 450px) {
     .filters { grid-template-columns: minmax(0, 1fr); }
