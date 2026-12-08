@@ -1,6 +1,7 @@
 package com.codequality.checker;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -64,8 +65,71 @@ class AnalysisApplicationTests {
             assertThat(engine.path("name").asText()).isNotBlank();
             assertThat(engine.path("purpose").asText()).isNotBlank();
             assertThat(engine.path("implemented").isBoolean()).isTrue();
-            assertThat(engine.path("implemented").asBoolean()).isFalse();
+            assertThat(engine.path("implemented").asBoolean())
+                    .isEqualTo(engine.path("id").asText().equals("CUSTOM_LOGIC"));
         });
+    }
+
+    @Test
+    void reportsCustomLogicFindingsWithSourceLocations() {
+        var response = post(Map.of("fileName", "Main.java", "sourceCode", """
+                class Main {
+                    void check(int[] values) {
+                        if ((false)) {}
+                        for (int i = 0; i <= values.length; i++) {
+                            System.out.println(values[i]);
+                        }
+                        for (int i = 0; i < values.length; i++) {
+                            System.out.println(values[i]);
+                        }
+                        int quotient = 10 / (-0x0);
+                        long remainder = 9L % 0b0L;
+                        double floatingPoint = 10.0 / 0;
+                        int safe = 10 / 2;
+                    }
+                }
+                """));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var report = response.getBody();
+        assertThat(report.path("totalDefects").asInt()).isEqualTo(4);
+        assertThat(report.path("categoryCounts").path("LOGIC").asInt()).isEqualTo(4);
+        var findings = report.path("defects");
+        assertThat(findings).extracting(finding -> finding.path("name").asText())
+                .containsExactly("Constant condition", "Potential array index out of bounds",
+                        "Division by zero", "Division by zero");
+        assertThat(findings).extracting(finding -> finding.path("lineNumber").asInt())
+                .containsExactly(3, 4, 10, 11);
+        assertThat(findings).allSatisfy(finding -> {
+            assertThat(finding.path("engine").asText()).isEqualTo("CUSTOM_LOGIC");
+            assertThat(finding.path("columnNumber").asInt()).isPositive();
+            assertThat(finding.path("suggestedSolution").asText()).isNotBlank();
+        });
+    }
+
+    @Test
+    void leavesCompilerDetectedUnreachableCodeToTheCompilerEngine() {
+        var response = post(Map.of("fileName", "Main.java", "sourceCode", """
+                class Main {
+                    void check() {
+                        while (false) {}
+                        for (; false; ) {}
+                        return;
+                        System.out.println("Unreachable");
+                    }
+                }
+                """));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().path("defects"))
+                .noneMatch(finding -> finding.path("engine").asText().equals("CUSTOM_LOGIC"));
+    }
+
+    @Test
+    void skipsCustomLogicChecksWhenSourceCannotBeParsed() {
+        var response = post(Map.of("fileName", "Main.java", "sourceCode", "class Main {"));
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().path("totalDefects").asInt(-1)).isZero();
     }
 
     @ParameterizedTest
@@ -88,10 +152,10 @@ class AnalysisApplicationTests {
         assertThat(response.getBody().path("message").asText()).contains("valid JSON");
     }
 
-    private org.springframework.http.ResponseEntity<com.fasterxml.jackson.databind.JsonNode> post(String json) {
+    private org.springframework.http.ResponseEntity<JsonNode> post(Object body) {
         var headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        return client.postForEntity("/api/analyze", new HttpEntity<>(json, headers),
+        return client.postForEntity("/api/analyze", new HttpEntity<>(body, headers),
                 com.fasterxml.jackson.databind.JsonNode.class);
     }
 }

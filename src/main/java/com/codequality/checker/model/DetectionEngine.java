@@ -4,7 +4,7 @@ public enum DetectionEngine {
     JAVA_COMPILER("Java Compiler Engine", "Marly",
             "Reports Java syntax and compilation diagnostics."),
     CUSTOM_LOGIC("Custom Logic Engine", "Mahmoud",
-            "Checks variable handling and common logic mistakes."),
+            "Checks common logic mistakes in Java source."),
     PMD_CPD("PMD & CPD Engine", "Zyad",
             "Flags maintainability issues and duplicated code using PMD and CPD.");
 

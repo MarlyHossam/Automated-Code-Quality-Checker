@@ -6,7 +6,9 @@ A university Software Quality Assurance project for reviewing Java source and re
 
 The Automated Code Quality Checker is a web-based tool that brings Java source submission, static analysis, and defect reporting into one workflow. It is designed to help developers identify issues during development and give reviewers a consistent record of each finding, its location, and the suggested corrective action.
 
-The foundation validates Java source submissions and reports engine coverage. All three engines are pending implementation. Live reports indicate when no engines ran and leave the submitted source’s defect status undetermined. The planned engines analyze source as data. Submitted Java code is never executed.
+The application validates Java source submissions and reports engine coverage. The Custom Logic Engine is available in live analysis. The Java Compiler and PMD & CPD engines are pending. Submitted Java code is never executed.
+
+The Custom Logic Engine uses JavaParser to flag literal `if` conditions, including branches that can never run, and potential array indexing errors in incrementing `for` loops that use `index <= array.length` and access `array[index]`. It also flags division and remainder when an integral literal is used with an integer or long zero divisor. These checks use local syntax and skip source that JavaParser cannot parse. Compiler errors such as unreachable statements after `return` and literal-false `while` or `for` loops belong to the Java Compiler Engine.
 
 ## Problem Statement
 
@@ -152,7 +154,7 @@ Java package paths in the table are relative to `com.codequality.checker`.
 | Member | Recommended branch | Ownership and first task |
 | --- | --- | --- |
 | Marly | `feature/java-compiler-engine` | Java Compiler Engine in `analyzer/compiler/`. Map syntax and compilation diagnostics using the Java Compiler API. Disable annotation processing and isolate compilation outputs. |
-| Mahmoud | `feature/custom-logic-engine` | Custom Logic Engine in `analyzer/logic/`. Define checks for variable and data handling and common logic defects. |
+| Mahmoud | `feature/custom-logic-engine` | Custom Logic Engine in `analyzer/logic/`. Develop checks for common logic defects. |
 | Zyad | `feature/pmd-cpd-engine` | PMD & CPD Engine in `analyzer/pmd/`. Select PMD rules and map PMD and CPD findings to the shared model. |
 | Adham | `feature/app-integration-reporting` | Spring Boot, frontend, integration, and report generation. Owns the bootstrap, `controller/`, `dto/`, `service/`, and `src/main/resources/`. |
 | Farida | `feature/qa-documentation-demo` | Test cases, QA, documentation, presentations, and video editing. Owns `src/test/`, `README.md`, and team presentation and video deliverables. |
@@ -176,7 +178,7 @@ Returns an array containing one entry per configured engine. The dashboard reque
 ```json
 [
   {"id":"JAVA_COMPILER","name":"Java Compiler Engine","owner":"Marly","purpose":"Reports Java syntax and compilation diagnostics.","implemented":false},
-  {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","owner":"Mahmoud","purpose":"Checks variable handling and common logic mistakes.","implemented":false},
+  {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","owner":"Mahmoud","purpose":"Checks common logic mistakes in Java source.","implemented":true},
   {"id":"PMD_CPD","name":"PMD & CPD Engine","owner":"Zyad","purpose":"Flags maintainability issues and duplicated code using PMD and CPD.","implemented":false}
 ]
 ```
@@ -201,7 +203,7 @@ HTTP 200 returns the submitted file name, severity and category counts, defects,
   "executionTimeMs": 0,
   "engines": [
     {"id":"JAVA_COMPILER","name":"Java Compiler Engine","owner":"Marly","purpose":"Reports Java syntax and compilation diagnostics.","implemented":false},
-    {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","owner":"Mahmoud","purpose":"Checks variable handling and common logic mistakes.","implemented":false},
+    {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","owner":"Mahmoud","purpose":"Checks common logic mistakes in Java source.","implemented":true},
     {"id":"PMD_CPD","name":"PMD & CPD Engine","owner":"Zyad","purpose":"Flags maintainability issues and duplicated code using PMD and CPD.","implemented":false}
   ]
 }
