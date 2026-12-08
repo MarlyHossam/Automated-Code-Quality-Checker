@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0c1220">
+    <title>Automated Code Quality Checker</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+    <aside class="sidebar">
+        <a class="brand" href="#dashboard"><span class="brand-mark" aria-hidden="true">&lt;/&gt;</span><strong>Code Quality<br>Checker</strong></a>
+        <nav aria-label="Main navigation">
+            <a href="#dashboard"><span aria-hidden="true">▦</span> Dashboard</a>
+            <a href="#analyzer"><span aria-hidden="true">⌘</span> Code Analyzer</a>
+            <a href="#report"><span aria-hidden="true">▤</span> Analysis Report</a>
+        </nav>
+        <div class="mode">
+            <label class="mode-switch">
+                <span>Demo Mode</span>
+                <input id="demo-mode" type="checkbox" role="switch" aria-describedby="demo-help">
+            </label>
+            <small id="demo-help">Use a built-in Java example and sample findings.</small>
+        </div>
+    </aside>
+    <main>
+        <div id="mode-notice" class="notice" hidden>Demo Mode shows illustrative findings for the unchanged built-in sample. Detection engines are not run in this mode.</div>
+        <section id="dashboard" data-view>
+            <header class="page-header">
+                <div><h1>Dashboard</h1><p>Review the findings from your latest Java analysis.</p></div>
+                <a class="button primary" href="#analyzer" id="start-analysis">Start New Analysis</a>
+            </header>
+            <div id="dashboard-stats" class="stats"></div>
+            <div class="overview">
+                <article class="panel"><h2>Defects by category</h2><div id="dashboard-categories"></div></article>
+                <article class="panel severity-panel"><h2>Severity distribution</h2><div id="severity-chart"></div></article>
+            </div>
+            <article class="panel latest"><h2>Latest analysis</h2><div id="latest-analysis"></div></article>
+            <article class="panel engines">
+                <h2>Detection Engines</h2>
+                <p id="engine-status" role="status">Loading live engine status…</p>
+                <div id="engine-list" class="engine-list"></div>
+            </article>
+        </section>
+        <section id="analyzer" data-view hidden>
+            <header class="page-header"><div><h1>Code Analyzer</h1><p>Paste Java source or upload a .java file to analyze.</p></div></header>
+            <div class="workspace">
+                <article class="panel editor-panel">
+                    <div class="panel-heading">
+                        <h2>Java source</h2>
+                        <label class="button upload">Upload .java<input id="file-upload" type="file" accept=".java"></label>
+                    </div>
+                    <label class="file-label">File name <input id="file-name" type="text" value="Main.java" maxlength="255"></label>
+                    <div class="editor">
+                        <div id="gutter" aria-hidden="true"></div>
+                        <div class="editor-input">
+                            <pre id="highlight" aria-hidden="true"></pre>
+                            <textarea id="source" aria-label="Java source code" maxlength="200000" spellcheck="false" autocapitalize="off" wrap="off" placeholder="Paste Java source here"></textarea>
+                        </div>
+                    </div>
+                    <div class="actions">
+                        <button id="load-sample">Load Sample Code</button>
+                        <button id="clear-code">Clear Code</button>
+                        <button id="analyze-code" class="primary">Analyze Code</button>
+                    </div>
+                    <p id="editor-status" role="status" aria-live="polite"></p>
+                </article>
+                <article class="panel findings"><div class="panel-heading"><h2>Detected defects</h2><a href="#report" id="open-report" hidden>Open report</a></div><div id="findings"></div></article>
+            </div>
+        </section>
+        <section id="report" data-view hidden>
+            <header class="page-header">
+                <div><h1>Analysis Report</h1><p id="report-meta">Run an analysis to create a report.</p></div>
+                <button id="export-report" disabled>Export JSON</button>
+            </header>
+            <div id="report-body" hidden>
+                <div id="report-stats" class="stats"></div>
+                <article class="panel"><h2>Defects by category</h2><div id="report-categories"></div></article>
+                <article class="panel report-table">
+                    <h2>Defect details</h2>
+                    <div class="filters">
+                        <label>Search<input id="search" type="search" placeholder="Search defects"></label>
+                        <label>Severity<select id="severity-filter"><option value="">All severities</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></label>
+                        <label>Category<select id="category-filter"><option value="">All categories</option></select></label>
+                    </div>
+                    <div class="table-scroll" tabindex="0" role="region" aria-label="Defect details table">
+                        <table><thead><tr><th scope="col">Defect and details</th><th scope="col">Severity</th><th scope="col">Category</th><th scope="col">Detection engine</th><th scope="col">Line</th></tr></thead><tbody id="defect-rows"></tbody></table>
+                    </div>
+                    <p id="table-status" role="status"></p>
+                </article>
+            </div>
+            <article id="report-empty" class="panel empty"><p>Your latest analysis will appear here.</p><a href="#analyzer">Open Code Analyzer</a></article>
+        </section>
+    </main>
+</body>
+</html>
