@@ -1,8 +1,70 @@
 # Automated Code Quality Checker
 
+## Project Overview
+
 A university Software Quality Assurance project for reviewing Java source and reporting findings. Spring Boot serves three views at http://localhost:8080: Dashboard, Code Analyzer, and Analysis Report.
 
+The Automated Code Quality Checker is a web-based tool that brings Java source submission, static analysis, and defect reporting into one workflow. It is designed to help developers identify issues during development and give reviewers a consistent record of each finding, its location, and the suggested corrective action.
+
 The foundation validates Java source submissions and reports engine coverage. All three engines are pending implementation. Live reports indicate when no engines ran and leave the submitted source’s defect status undetermined. The planned engines analyze source as data. Submitted Java code is never executed.
+
+## Problem Statement
+
+Manual code inspection requires reviewers to read source carefully, recognize recurring defect patterns, and document findings consistently. The effort grows as the codebase expands or changes frequently, and the issues identified can vary with reviewer experience and available time. Automated checks can apply repeatable rules to Java source and flag candidate issues early, giving reviewers more time to investigate behavior and assess design decisions.
+
+## Project Objectives
+
+- Detect Java source defects early in the development and review cycle.
+- Reduce repetitive manual inspection by automating checks for supported defect patterns.
+- Classify findings by category and severity and identify the engine that produced each finding.
+- Provide source locations, clear descriptions, and actionable suggestions for resolving findings.
+- Improve software quality by helping developers prioritize fixes and review maintainability issues consistently.
+
+## Main Features
+
+### Detection engines (planned)
+
+The foundation defines a shared analyzer interface and registers a placeholder for each engine.
+
+| Engine | Planned analysis |
+| --- | --- |
+| Java Compiler Engine | Use Java Compiler API diagnostics to identify syntax and compilation issues and locate them in the submitted source. |
+| Custom Logic Engine | Apply project-defined checks for supported variable handling and logic defect patterns. |
+| PMD & CPD Engine | Use selected PMD rules to flag maintainability issues and CPD to identify duplicated code. |
+
+### Web application (completed foundation)
+
+| Feature | Current functionality |
+| --- | --- |
+| Interactive code editor | Accepts pasted Java source or a `.java` upload. Provides syntax highlighting, line numbers, and source-line highlighting when a finding is selected. |
+| Dashboard | Shows the latest analysis summary, severity and category distributions when findings are available, and actual backend implementation status for all three engines. |
+| Analysis Report | Presents findings with source locations, engine attribution, category, severity, and suggested solutions. Supports search, filters, expandable details, and JSON export. |
+| Demo Mode | Demonstrates the editor, dashboard, and report with an explicitly labeled sample. The dashboard continues to show actual backend engine status. |
+
+## System Architecture
+
+The Spring Boot REST API validates Java source submissions and passes them to the Analysis Service. The service calls only implemented engines, adds engine attribution to returned findings, and aggregates results by category and severity. The frontend uses the unified response for reporting and requests engine statuses independently for the Dashboard.
+
+```mermaid
+flowchart TD
+    Source["Java source input (paste or .java upload)"] --> API["Spring Boot REST API"]
+    API --> Service["Analysis Service"]
+    Service -.-> Compiler["Java Compiler Engine"]
+    Service -.-> Logic["Custom Logic Engine"]
+    Service -.-> Pmd["PMD & CPD Engine"]
+    Compiler -.-> Results["Unified defect results and engine status"]
+    Logic -.-> Results
+    Pmd -.-> Results
+    Service --> Results
+    Results --> Frontend["Frontend reporting"]
+    Frontend --> Dashboard["Dashboard"]
+    Frontend --> Analyzer["Code Analyzer"]
+    Frontend --> Report["Analysis Report"]
+    Service --> Status["Engine status endpoint"]
+    Status --> Dashboard
+```
+
+Dashed connections show the planned detection paths. The current application returns a report containing engine coverage and empty findings while all three engines are pending.
 
 ## Stack
 
@@ -22,7 +84,7 @@ The foundation validates Java source submissions and reports engine coverage. Al
 
 Install JDK 21 and Git. Confirm `java -version`, `javac -version`, and `git --version`. Use a JDK on `PATH` or set `JAVA_HOME` for your shell. The first build needs access to Maven Central. The wrapper downloads Maven to the user cache and Maven resolves dependencies and plugins in the local Maven repository. Later runs reuse these downloads. A global Maven installation is optional.
 
-Once the foundation is shared, clone it using:
+The foundation is available on `main`. Clone the repository using the following commands.
 
 ```sh
 git clone https://github.com/MarlyHossam/Automated-Code-Quality-Checker.git
@@ -153,11 +215,34 @@ Turn on Demo Mode, open Code Analyzer, select **Load Sample Code**, then **Analy
 
 The tab keeps live and demo reports separately until reload. A JSON export includes `origin` (`live` or `demo`) and excludes the submitted source. Demo exports use a `demo-` file name prefix and have a null execution time.
 
+## Testing and Quality Assurance
+
+The foundation includes nine baseline JUnit 5 test invocations across two test classes.
+
+- `AnalysisApplicationTests` verifies Spring Boot startup, frontend serving, the valid analysis response, the engine-status endpoint, validation for invalid request fields, and handling of malformed JSON.
+- `AnalysisServiceTests` uses a test analyzer to verify engine attribution, aggregation across categories and severities, and skipping pending engines.
+
+Future engine tests will use controlled Java fixtures with and without expected findings.
+
+| Engine | Planned test coverage |
+| --- | --- |
+| Java Compiler Engine | Valid source, representative syntax and compilation errors, and diagnostic mapping to the correct file, line, and column. |
+| Custom Logic Engine | Positive and negative examples for each implemented rule, including boundary cases and similar code that should produce no finding. |
+| PMD & CPD Engine | Examples that trigger or pass selected PMD rules, duplicate and distinct code samples, and mapping of findings to shared categories, severities, and source locations. |
+
+After integration, end-to-end tests should verify that real findings flow through the REST API, appear in the relevant views, and export with the expected metadata. Coverage reporting should continue to reflect which engines ran.
+
+## Expected Outcome
+
+The intended outcome is an integrated tool that accepts Java source, runs the three static analysis engines, and presents their findings in a single report. Developers will be able to locate issues in the editor, prioritize them by severity, review suggested fixes, and export the results for follow-up. The current foundation provides the submission, reporting, and integration infrastructure. Live defect detection depends on implementing and testing the three engines.
+
 ## GitHub workflow
 
-When the team is ready to publish the foundation, review the working tree and stage only the project files. Stage the Unix wrapper with executable mode using `git add --chmod=+x mvnw`. Review the staged diff, then commit and push to the agreed GitHub branch and open a pull request. Keep `target/`, temporary files, and local IDE settings out of commits.
+The project foundation has been published and merged into `main`. Use `main` as the starting point for future work and open pull requests into `main` for team review.
 
-After the foundation is merged, each member should pull the default branch, create their assigned feature branch, and run the wrapper tests before editing. For example, from the checked-out default branch:
+Review the working tree and stage only the project files for each change. If you update the Unix wrapper, stage it with executable mode using `git add --chmod=+x mvnw`. Review the staged diff before committing. Keep `target/`, temporary files, and local IDE settings out of commits.
+
+Each member should pull the latest `main`, create their assigned feature branch, and run the wrapper tests before editing. For example, run the following from the checked-out default branch.
 
 ```sh
 git pull --ff-only
