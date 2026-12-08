@@ -53,7 +53,7 @@ class PmdCpdStatusTests {
 
         assertResult(result, EngineAnalysisStatus.SUCCESS, null);
         assertThat(result.defects()).isEmpty();
-        assertThat(analyzer.isImplemented()).isFalse();
+        assertThat(analyzer.isImplemented()).isTrue();
     }
 
     @Test

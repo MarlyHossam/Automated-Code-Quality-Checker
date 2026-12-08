@@ -2,6 +2,7 @@ package com.codequality.checker;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -31,7 +32,7 @@ class AnalysisApplicationTests {
     @Test
     void returnsCountsAndCoverageForAValidRequest() {
         var response = post("""
-                {"fileName":"Main.java","sourceCode":"public class Main {}"}
+                {"fileName":"Main.java","sourceCode":"/** Application entry type. */ public class Main {}"}
                 """);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         var body = response.getBody();
@@ -48,6 +49,10 @@ class AnalysisApplicationTests {
             assertThat(body.path("categoryCounts").path(category.name()).asInt(-1)).isZero();
         }
         assertThat(body.path("engines")).isEqualTo(client.getForObject("/api/engines", JsonNode.class));
+        assertThat(body.path("qualityScore").path("score").asInt(-1)).isEqualTo(100);
+        assertThat(body.path("qualityScore").path("partialCoverage").asBoolean()).isTrue();
+        assertThat(body.path("engineRuns")).extracting(run -> run.path("status").asText())
+                .containsExactly("SKIPPED", "COMPLETED", "COMPLETED");
     }
 
     @Test
@@ -65,9 +70,9 @@ class AnalysisApplicationTests {
             assertThat(engine.path("name").asText()).isNotBlank();
             assertThat(engine.path("purpose").asText()).isNotBlank();
             assertThat(engine.path("implemented").isBoolean()).isTrue();
-            assertThat(engine.path("implemented").asBoolean())
-                    .isEqualTo(engine.path("id").asText().equals("CUSTOM_LOGIC"));
         });
+        assertThat(engines).extracting(engine -> engine.path("implemented").asBoolean())
+                .containsExactly(false, true, true);
     }
 
     @Test
@@ -92,9 +97,11 @@ class AnalysisApplicationTests {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         var report = response.getBody();
-        assertThat(report.path("totalDefects").asInt()).isEqualTo(4);
-        assertThat(report.path("categoryCounts").path("LOGIC").asInt()).isEqualTo(4);
-        var findings = report.path("defects");
+        assertThat(report.path("totalDefects").asInt()).isEqualTo(9);
+        assertThat(report.path("categoryCounts").path("LOGIC").asInt()).isEqualTo(5);
+        var findings = StreamSupport.stream(report.path("defects").spliterator(), false)
+                .filter(finding -> finding.path("engine").asText().equals("CUSTOM_LOGIC"))
+                .toList();
         assertThat(findings).extracting(finding -> finding.path("name").asText())
                 .containsExactly("Constant condition", "Potential array index out of bounds",
                         "Division by zero", "Division by zero");

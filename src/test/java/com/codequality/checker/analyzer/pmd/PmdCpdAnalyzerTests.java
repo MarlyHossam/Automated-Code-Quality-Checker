@@ -64,9 +64,9 @@ class PmdCpdAnalyzerTests {
     private final PmdCpdAnalyzer analyzer = new PmdCpdAnalyzer();
 
     @Test
-    void identifiesTheEngineAndKeepsItDisabledForIntegratedRequests() {
+    void identifiesTheEngineAndEnablesItForIntegratedRequests() {
         assertThat(analyzer.engine()).isEqualTo(DetectionEngine.PMD_CPD);
-        assertThat(analyzer.isImplemented()).isFalse();
+        assertThat(analyzer.isImplemented()).isTrue();
     }
 
     @ParameterizedTest

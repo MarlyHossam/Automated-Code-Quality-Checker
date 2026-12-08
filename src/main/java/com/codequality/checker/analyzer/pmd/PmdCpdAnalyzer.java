@@ -90,6 +90,11 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
     }
 
     @Override
+    public boolean isImplemented() {
+        return true;
+    }
+
+    @Override
     public EngineAnalysisResult analyzeWithStatus(String fileName, String sourceCode) {
         var outcome = analyzeStages(fileName, sourceCode);
         if (outcome.completed()) {
