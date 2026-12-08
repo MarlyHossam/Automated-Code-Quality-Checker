@@ -134,12 +134,22 @@ class AnalysisApplicationTests {
     }
 
     @Test
-    void skipsCustomLogicChecksWhenSourceCannotBeParsed() {
+    void reportsCustomLogicFailureWhenSourceCannotBeParsed() {
         var response = post(Map.of("fileName", "Main.java", "sourceCode", "class Main {"));
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody().path("totalDefects").asInt(-1)).isEqualTo(1);
-        assertThat(response.getBody().path("defects")).singleElement()
+        var report = response.getBody();
+        assertThat(report.path("totalDefects").asInt(-1)).isEqualTo(1);
+        assertThat(report.path("defects")).singleElement()
                 .satisfies(finding -> assertThat(finding.path("engine").asText()).isEqualTo("JAVA_COMPILER"));
+        assertThat(report.path("engineRuns")).filteredOn(run -> run.path("id").asText().equals("CUSTOM_LOGIC"))
+                .singleElement().satisfies(run -> {
+                    assertThat(run.path("status").asText()).isEqualTo("FAILED");
+                    assertThat(run.path("defectsFound").asInt(-1)).isZero();
+                    assertThat(run.path("message").asText())
+                            .isEqualTo("The source could not be parsed, so logic checks were not run.");
+                });
+        assertThat(report.path("qualityScore").path("score").asInt(-1)).isEqualTo(90);
+        assertThat(report.path("qualityScore").path("partialCoverage").asBoolean()).isTrue();
     }
 
     @ParameterizedTest
