@@ -2,7 +2,6 @@ package com.codequality.checker.analyzer.pmd;
 
 import com.codequality.checker.model.Defect;
 import com.codequality.checker.model.DefectType;
-import com.codequality.checker.model.DetectionEngine;
 import com.codequality.checker.model.Severity;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
@@ -496,7 +495,7 @@ class PmdDocumentationTests {
         var findings = analyzer.analyzePmd("Mixed.JAVA", source);
         assertThat(findings).allSatisfy(defect -> {
             assertThat(defect.fileName()).isEqualTo("Mixed.JAVA");
-            assertThat(defect.engine()).isEqualTo(DetectionEngine.PMD_CPD);
+            assertThat(defect.engine()).isNull();
             assertThat(defect.suggestedSolution()).isNotBlank();
         }).extracting(Defect::name, Defect::category, Defect::severity, Defect::lineNumber, Defect::columnNumber)
                 .containsExactlyInAnyOrder(
@@ -550,7 +549,7 @@ class PmdDocumentationTests {
             assertThat(defect.name()).isEqualTo(INSUFFICIENT);
             assertThat(defect.category()).isEqualTo(DefectType.MAINTAINABILITY);
             assertThat(defect.severity()).isEqualTo(Severity.LOW);
-            assertThat(defect.engine()).isEqualTo(DetectionEngine.PMD_CPD);
+            assertThat(defect.engine()).isNull();
             assertThat(defect.fileName()).isEqualTo("Example.java");
             assertThat(defect.description()).isEqualTo("Javadoc is incomplete: " + problems + ".");
         });
@@ -575,7 +574,7 @@ class PmdDocumentationTests {
         assertThat(defect.name()).isEqualTo(name);
         assertThat(defect.category()).isEqualTo(DefectType.MAINTAINABILITY);
         assertThat(defect.severity()).isEqualTo(Severity.LOW);
-        assertThat(defect.engine()).isEqualTo(DetectionEngine.PMD_CPD);
+        assertThat(defect.engine()).isNull();
         assertThat(defect.fileName()).isEqualTo(fileName);
         assertThat(defect.lineNumber()).isEqualTo(line);
         assertThat(defect.columnNumber()).isEqualTo(column);

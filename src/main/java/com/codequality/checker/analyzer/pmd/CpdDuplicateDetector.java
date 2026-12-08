@@ -2,7 +2,6 @@ package com.codequality.checker.analyzer.pmd;
 
 import com.codequality.checker.model.Defect;
 import com.codequality.checker.model.DefectType;
-import com.codequality.checker.model.DetectionEngine;
 import com.codequality.checker.model.Severity;
 import java.io.IOException;
 import java.util.Comparator;
@@ -97,8 +96,7 @@ final class CpdDuplicateDetector {
                 + match.getMarkCount() + " times in this file. Occurrences (line:column): " + ranges + ".";
         int column = first.getStartColumn();
         return new Defect(UUID.randomUUID(), "Duplicate code block", DefectType.MAINTAINABILITY, Severity.MEDIUM,
-                fileName, first.getStartLine(), column > 0 ? column : null, description, SUGGESTION,
-                DetectionEngine.PMD_CPD);
+                fileName, first.getStartLine(), column > 0 ? column : null, description, SUGGESTION);
     }
 
     private static String formatRange(FileLocation location) {

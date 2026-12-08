@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.codequality.checker.model.Defect;
 import com.codequality.checker.model.DefectType;
-import com.codequality.checker.model.DetectionEngine;
 import com.codequality.checker.model.Severity;
 import java.io.IOException;
 import java.util.List;
@@ -260,7 +259,7 @@ class PmdCpdDuplicationTests {
         assertThat(defect.name()).isEqualTo(NAME);
         assertThat(defect.category()).isEqualTo(DefectType.MAINTAINABILITY);
         assertThat(defect.severity()).isEqualTo(Severity.MEDIUM);
-        assertThat(defect.engine()).isEqualTo(DetectionEngine.PMD_CPD);
+        assertThat(defect.engine()).isNull();
         assertThat(defect.fileName()).isEqualTo(fileName);
         assertThat(defect.lineNumber()).isEqualTo(line);
         assertThat(defect.columnNumber()).isEqualTo(column);
@@ -279,7 +278,7 @@ class PmdCpdDuplicationTests {
                 .mapToObj(index -> method(index, body)).collect(Collectors.joining()));
     }
 
-    private static String independentGroups() {
+    static String independentGroups() {
         return source(method(1, THIRTY) + method(2, DISCARD) + method(3, THIRTY) + method(4, DISCARD));
     }
 
