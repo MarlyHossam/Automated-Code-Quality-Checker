@@ -14,6 +14,7 @@ import net.sourceforge.pmd.lang.LanguageVersion;
 import net.sourceforge.pmd.lang.document.FileId;
 import net.sourceforge.pmd.lang.document.TextFile;
 import net.sourceforge.pmd.lang.java.JavaLanguageModule;
+import net.sourceforge.pmd.lang.rule.RuleSet;
 import net.sourceforge.pmd.lang.rule.RuleSetLoadException;
 import net.sourceforge.pmd.reporting.Report;
 import net.sourceforge.pmd.reporting.RuleViolation;
@@ -31,11 +32,19 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
     private static final FileId SUBMISSION = FileId.fromPathLikeString("Submission.java");
     private static final LanguageVersion JAVA_21 = JavaLanguageModule.getInstance().getVersion("21");
     private static final String BEST_PRACTICES = "category/java/bestpractices.xml/";
-    private static final Map<String, FindingDetails> RULES = Map.of(
-            "UnusedLocalVariable", new FindingDetails("Unused local variable",
+    private static final String UNUSED_LOCAL_VARIABLE = "UnusedLocalVariable";
+    private static final String UNUSED_PRIVATE_FIELD = "UnusedPrivateField";
+    private static final List<String> BUILT_IN_RULES = List.of(
+            BEST_PRACTICES + UNUSED_LOCAL_VARIABLE, BEST_PRACTICES + UNUSED_PRIVATE_FIELD);
+    private static final Map<String, FindingDetails> FINDINGS = Map.of(
+            UNUSED_LOCAL_VARIABLE, new FindingDetails("Unused local variable", DefectType.VARIABLE_DATA, Severity.LOW,
                     "Remove the unused local variable and its assignments. Preserve any expression side effects."),
-            "UnusedPrivateField", new FindingDetails("Unused private field",
-                    "Remove the unused private field and any writes to it. Preserve any expression side effects."));
+            UNUSED_PRIVATE_FIELD, new FindingDetails("Unused private field", DefectType.VARIABLE_DATA, Severity.LOW,
+                    "Remove the unused private field and any writes to it. Preserve any expression side effects."),
+            EmptyConditionalBranchRule.NAME,
+            new FindingDetails("Empty conditional branch", DefectType.LOGIC, Severity.MEDIUM,
+                    "Implement the intended branch behavior or safely remove the unnecessary branch "
+                            + "without changing required program behavior. Preserve any condition side effects."));
 
     @Override
     public DetectionEngine engine() {
@@ -50,8 +59,8 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
         configuration.setThreads(0);
 
         try (var analysis = PmdAnalysis.create(configuration)) {
-            var ruleReferences = RULES.keySet().stream().map(rule -> BEST_PRACTICES + rule).toList();
-            analysis.addRuleSets(analysis.newRuleSetLoader().loadFromResources(ruleReferences));
+            analysis.addRuleSets(analysis.newRuleSetLoader().loadFromResources(BUILT_IN_RULES));
+            analysis.addRuleSet(RuleSet.forSingleRule(new EmptyConditionalBranchRule()));
 
             if (!analysis.files().addFile(TextFile.forCharSeq(sourceCode, SUBMISSION, JAVA_21))) {
                 throw new PmdAnalysisException("PMD could not register the Java source.");
@@ -80,12 +89,12 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
     }
 
     private Defect toDefect(String fileName, RuleViolation violation) {
-        FindingDetails details = RULES.get(violation.getRule().getName());
+        FindingDetails details = FINDINGS.get(violation.getRule().getName());
         int column = violation.getBeginColumn();
-        return new Defect(UUID.randomUUID(), details.name(), DefectType.VARIABLE_DATA, Severity.LOW,
+        return new Defect(UUID.randomUUID(), details.name(), details.category(), details.severity(),
                 fileName, violation.getBeginLine(), column > 0 ? column : null,
                 violation.getDescription(), details.suggestedSolution(), engine());
     }
 
-    private record FindingDetails(String name, String suggestedSolution) {}
+    private record FindingDetails(String name, DefectType category, Severity severity, String suggestedSolution) {}
 }
