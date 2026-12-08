@@ -37,4 +37,22 @@
             <property name="minimum" value="7"/>
         </properties>
     </rule>
+
+    <rule name="MissingDocumentation" language="java"
+          class="com.codequality.checker.analyzer.pmd.JavadocDocumentationRule" message="{0}">
+        <description>Requires Javadoc on public classes, methods, and constructors.</description>
+        <priority>5</priority>
+        <properties>
+            <property name="checkMissing" value="true"/>
+        </properties>
+    </rule>
+
+    <rule name="InsufficientDocumentation" language="java"
+          class="com.codequality.checker.analyzer.pmd.JavadocDocumentationRule" message="{0}">
+        <description>Checks existing Javadoc for content and required parameter and return descriptions.</description>
+        <priority>5</priority>
+        <properties>
+            <property name="checkMissing" value="false"/>
+        </properties>
+    </rule>
 </ruleset>

@@ -548,7 +548,7 @@ class PmdCpdAnalyzerTests {
     @Test
     void keepsPmdsOverrideNamingException() {
         String source = """
-                interface Legacy { void LegacyCall(); }
+                interface Legacy { /** Invokes the legacy operation. */ void LegacyCall(); }
                 class Adapter implements Legacy {
                     @Override public void LegacyCall() {}
                 }
@@ -566,6 +566,7 @@ class PmdCpdAnalyzerTests {
     void acceptsRecognizedJUnitMethodsAndSerializationFields() {
         String source = """
                 class LegacyTests extends junit.framework.TestCase {
+                    /** Checks the legacy entry point. */
                     public void test1() {}
                 }
                 class BehaviourTests {
@@ -771,6 +772,16 @@ class PmdCpdAnalyzerTests {
     void retainsPmdsPrivateConstructorExemptionForParameterCounts() {
         String source = """
                 class Example {
+                    /**
+                     * Creates an example with seven inputs.
+                     * @param value0 First value
+                     * @param value1 Second value
+                     * @param value2 Third value
+                     * @param value3 Fourth value
+                     * @param value4 Fifth value
+                     * @param value5 Sixth value
+                     * @param value6 Seventh value
+                     */
                     public Example(%s) {}
                     private Example(%s) {}
                 }
@@ -778,7 +789,7 @@ class PmdCpdAnalyzerTests {
 
         assertThat(analyzer.analyze("Example.java", source))
                 .extracting(Defect::name, Defect::lineNumber, Defect::description)
-                .containsExactly(tuple(EXCESSIVE_PARAMETERS, 2, "This declaration has 7 formal parameters (maximum 6)."));
+                .containsExactly(tuple(EXCESSIVE_PARAMETERS, 12, "This declaration has 7 formal parameters (maximum 6)."));
     }
 
     @Test

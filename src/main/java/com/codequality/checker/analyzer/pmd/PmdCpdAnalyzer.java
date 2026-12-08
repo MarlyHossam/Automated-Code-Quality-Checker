@@ -65,7 +65,15 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
             Map.entry("ExcessiveParameterList", new FindingDetails(
                     "Excessive method parameters", DefectType.MAINTAINABILITY, Severity.MEDIUM,
                     "Group related values into cohesive objects, simplify responsibilities, "
-                            + "or redesign the method interface to reduce the number of parameters.")));
+                            + "or redesign the method interface to reduce the number of parameters.")),
+            Map.entry("MissingDocumentation", new FindingDetails(
+                    "Missing documentation", DefectType.MAINTAINABILITY, Severity.LOW,
+                    "Add Javadoc describing the declaration's purpose and document each formal parameter "
+                            + "and the return value where applicable.")),
+            Map.entry("InsufficientDocumentation", new FindingDetails(
+                    "Insufficient documentation", DefectType.MAINTAINABILITY, Severity.LOW,
+                    "Fill in the empty Javadoc or add the missing tags. Give each required parameter "
+                            + "and return value a description where applicable.")));
 
     @Override
     public DetectionEngine engine() {
