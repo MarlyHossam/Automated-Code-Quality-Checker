@@ -123,10 +123,12 @@ public class ReportPdfService {
         }
         for (EngineRun run : report.engineRuns()) {
             runs.addCell(cell(run.name(), body));
-            boolean problem = run.status() == EngineRun.Status.FAILED || run.status() == EngineRun.Status.TIMED_OUT;
+            boolean problem = run.status() == EngineRun.Status.FAILED || run.status() == EngineRun.Status.TIMED_OUT
+                    || run.status() == EngineRun.Status.PARTIAL;
+            boolean ran = run.status() == EngineRun.Status.COMPLETED || run.status() == EngineRun.Status.PARTIAL;
             runs.addCell(cell(statusName(run.status()), problem ? bold : body));
             runs.addCell(cell(run.status() == EngineRun.Status.SKIPPED ? "—" : run.durationMs() + " ms", body));
-            runs.addCell(cell(run.status() == EngineRun.Status.COMPLETED ? String.valueOf(run.defectsFound()) : "—", body));
+            runs.addCell(cell(ran ? String.valueOf(run.defectsFound()) : "—", body));
             runs.addCell(cell(run.message() == null ? "" : run.message(), muted));
         }
         document.add(runs);
@@ -214,6 +216,7 @@ public class ReportPdfService {
     private static String statusName(EngineRun.Status status) {
         return switch (status) {
             case COMPLETED -> "Completed";
+            case PARTIAL -> "Partial";
             case FAILED -> "Failed";
             case TIMED_OUT -> "Timed out";
             case SKIPPED -> "Not implemented";

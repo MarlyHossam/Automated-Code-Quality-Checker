@@ -25,7 +25,10 @@ const liveSample = `public class LogicSample {
         int remainingItems = 10 % 0;
     }
 }`;
-const runStatuses = { COMPLETED: "Completed", FAILED: "Failed", TIMED_OUT: "Timed out", SKIPPED: "Not implemented" };
+const runStatuses = {
+    COMPLETED: "Completed", PARTIAL: "Partial", FAILED: "Failed", TIMED_OUT: "Timed out", SKIPPED: "Not run"
+};
+const produced = run => run.status === "COMPLETED" || run.status === "PARTIAL";
 const reports = { live: null, demo: null };
 let selectedDefect = null;
 let pending = null;
@@ -36,7 +39,7 @@ let historyRequest = 0;
 const activeReport = () => reports[mode.checked ? "demo" : "live"];
 const matchesSample = () => fileName.value === sampleFileName && source.value === sampleSource;
 const hasCoverage = report => report?.origin === "demo" || (report?.engineRuns
-    ? report.engineRuns.some(run => run.status === "COMPLETED")
+    ? report.engineRuns.some(produced)
     : Boolean(report?.engines.some(engine => engine.implemented)));
 const scoreText = quality => quality?.score == null ? "—" : quality.score + " · " + quality.grade;
 const gradeClass = grade => ({ A: "success", B: "success", C: "medium", D: "medium", F: "high" })[grade] ?? "";
@@ -78,7 +81,7 @@ function syncScroll() {
 function runSummary(run) {
     if (run.status === "SKIPPED") return "";
     return "Last run: " + runStatuses[run.status] + " · " + run.durationMs + " ms" +
-        (run.status === "COMPLETED" ? " · " + run.defectsFound + " findings" : "");
+        (produced(run) ? " · " + run.defectsFound + " findings" : "");
 }
 
 function renderEngines(engines, runs = []) {
@@ -93,7 +96,8 @@ function renderEngines(engines, runs = []) {
                 engine.implemented ? "engine-state success" : "engine-state"));
         const run = runs.find(candidate => candidate.id === engine.id);
         if (run && runSummary(run)) {
-            card.append(element("p", runSummary(run), run.status === "COMPLETED" ? "muted" : "error"));
+            card.append(element("p", runSummary(run),
+                run.status === "COMPLETED" ? "muted" : run.status === "PARTIAL" ? "medium" : "error"));
         }
         return card;
     }));
@@ -210,13 +214,15 @@ function coverage(report) {
     const names = status => runs.filter(run => run.status === status).map(run => run.name);
     const failed = [...names("FAILED"), ...names("TIMED_OUT")];
     const skipped = names("SKIPPED");
-    const failure = failed.length ? " Did not finish: " + failed.join(", ") + "." : "";
+    const incomplete = names("PARTIAL");
+    const failure = (failed.length ? " Did not finish: " + failed.join(", ") + "." : "") +
+        (incomplete.length ? " Incomplete results: " + incomplete.join(", ") + "." : "");
     if (!hasCoverage(report)) {
         return skipped.length === runs.length
             ? "All detection engines are pending implementation. Defect status is undetermined."
             : "No detection engine completed. Defect status is undetermined." + failure;
     }
-    if (failed.length || skipped.length) {
+    if (failed.length || skipped.length || incomplete.length) {
         return "Partial coverage." + (skipped.length ? " Pending engines: " + skipped.join(", ") + "." : "") + failure;
     }
     return "All detection engines ran.";
@@ -227,11 +233,11 @@ function renderEngineRuns(report) {
     const runs = report?.engineRuns ?? [];
     runs.forEach(run => {
         const row = element("tr");
-        const ok = run.status === "COMPLETED";
+        const style = { COMPLETED: "success", PARTIAL: "medium", SKIPPED: "muted" }[run.status] ?? "error";
         row.append(element("td", run.name),
-            element("td", runStatuses[run.status] ?? run.status, ok ? "success" : run.status === "SKIPPED" ? "muted" : "error"),
+            element("td", runStatuses[run.status] ?? run.status, style),
             element("td", run.status === "SKIPPED" ? "—" : run.durationMs + " ms"),
-            element("td", ok ? run.defectsFound : "—"),
+            element("td", produced(run) ? run.defectsFound : "—"),
             element("td", run.message ?? "", "muted"));
         rows.append(row);
     });
