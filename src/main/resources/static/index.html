@@ -10,10 +10,10 @@
 </head>
 <body>
     <aside class="sidebar">
-        <a class="brand" href="#dashboard"><span class="brand-mark" aria-hidden="true">&lt;/&gt;</span><strong>Code Quality<br>Checker</strong></a>
+        <a class="brand" href="#analyzer"><span class="brand-mark" aria-hidden="true">&lt;/&gt;</span><strong>Code Quality<br>Checker</strong></a>
         <nav aria-label="Main navigation">
             <a href="#dashboard"><span aria-hidden="true">▦</span> Dashboard</a>
-            <a href="#analyzer"><span aria-hidden="true">⌘</span> Code Analyzer</a>
+            <a href="#analyzer" aria-current="page"><span aria-hidden="true">⌘</span> Code Analyzer</a>
             <a href="#report"><span aria-hidden="true">▤</span> Analysis Report</a>
         </nav>
         <div class="mode">
@@ -26,7 +26,7 @@
     </aside>
     <main>
         <div id="mode-notice" class="notice" hidden>Demo Mode shows illustrative findings for the unchanged built-in sample. Detection engines are not run in this mode.</div>
-        <section id="dashboard" data-view>
+        <section id="dashboard" data-view hidden>
             <header class="page-header">
                 <div><h1>Dashboard</h1><p>Review the findings from your latest Java analysis.</p></div>
                 <a class="button primary" href="#analyzer" id="start-analysis">Start New Analysis</a>
@@ -43,7 +43,7 @@
                 <div id="engine-list" class="engine-list"></div>
             </article>
         </section>
-        <section id="analyzer" data-view hidden>
+        <section id="analyzer" data-view>
             <header class="page-header"><div><h1>Code Analyzer</h1><p>Paste Java source or upload a .java file to analyze.</p></div></header>
             <div class="workspace">
                 <article class="panel editor-panel">
