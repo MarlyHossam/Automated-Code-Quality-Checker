@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class HistoryApiTests {
@@ -46,13 +47,15 @@ class HistoryApiTests {
         assertThat(report.path("analyzedAt").asText()).isNotBlank();
         assertThat(report.path("lineCount").asInt()).isEqualTo(6);
         assertThat(report.path("duplicatesRemoved").asInt(-1)).isZero();
-        // One HIGH (division by zero) and one LOW (constant condition): 100 - 10 - 2.
-        assertThat(report.path("qualityScore").path("score").asInt()).isEqualTo(88);
+        // Custom Logic reports HIGH and LOW, and PMD reports MEDIUM and LOW.
+        assertThat(report.path("totalDefects").asInt()).isEqualTo(4);
+        assertThat(report.path("qualityScore").path("score").asInt()).isEqualTo(81);
         assertThat(report.path("qualityScore").path("grade").asText()).isEqualTo("B");
         assertThat(report.path("qualityScore").path("partialCoverage").asBoolean()).isTrue();
-        assertThat(report.path("engineRuns")).extracting(run -> run.path("status").asText())
-                .containsExactly("SKIPPED", "COMPLETED", "SKIPPED");
-        assertThat(report.path("engineRuns").get(1).path("defectsFound").asInt()).isEqualTo(2);
+        assertThat(report.path("engineRuns")).extracting(run -> tuple(run.path("id").asText(),
+                        run.path("status").asText(), run.path("defectsFound").asInt()))
+                .containsExactly(tuple("JAVA_COMPILER", "SKIPPED", 0), tuple("CUSTOM_LOGIC", "COMPLETED", 2),
+                        tuple("PMD_CPD", "COMPLETED", 2));
     }
 
     @Test
@@ -63,11 +66,13 @@ class HistoryApiTests {
         JsonNode list = client.getForObject("/api/history", JsonNode.class);
         assertThat(list).extracting(entry -> entry.path("id").asText())
                 .containsExactly(second.path("id").asText(), first.path("id").asText());
-        assertThat(list.get(0).path("qualityScore").asInt()).isEqualTo(100);
+        assertThat(list.get(0).path("qualityScore").asInt()).isEqualTo(98);
 
         JsonNode entry = client.getForObject("/api/history/" + first.path("id").asText(), JsonNode.class);
         assertThat(entry.path("sourceCode").asText()).isEqualTo(BUGGY);
-        assertThat(entry.path("report").path("totalDefects").asInt()).isEqualTo(2);
+        assertThat(entry.path("report").path("fileName").asText()).isEqualTo("Main.java");
+        assertThat(entry.path("report").path("totalDefects").asInt()).isEqualTo(4);
+        assertThat(entry.path("report")).isEqualTo(first);
     }
 
     @Test
@@ -79,11 +84,14 @@ class HistoryApiTests {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode comparison = response.getBody();
-        assertThat(comparison.path("scoreChange").asInt()).isEqualTo(12);
-        assertThat(comparison.path("totalDefectsChange").asInt()).isEqualTo(-2);
-        assertThat(comparison.path("resolvedDefects").size()).isEqualTo(2);
+        assertThat(comparison.path("scoreChange").asInt()).isEqualTo(17);
+        assertThat(comparison.path("totalDefectsChange").asInt()).isEqualTo(-3);
+        assertThat(comparison.path("resolvedDefects").size()).isEqualTo(3);
         assertThat(comparison.path("newDefects").size()).isZero();
+        assertThat(comparison.path("unchangedDefects").asInt()).isEqualTo(1);
         assertThat(comparison.path("severityChanges").path("HIGH").asInt()).isEqualTo(-1);
+        assertThat(comparison.path("severityChanges").path("MEDIUM").asInt()).isEqualTo(-1);
+        assertThat(comparison.path("severityChanges").path("LOW").asInt()).isEqualTo(-1);
     }
 
     @Test
