@@ -493,7 +493,7 @@ class PmdDocumentationTests {
                 }
                 """.formatted("System.out.println(first); ".repeat(55).stripTrailing());
 
-        var findings = analyzer.analyze("Mixed.JAVA", source);
+        var findings = analyzer.analyzePmd("Mixed.JAVA", source);
         assertThat(findings).allSatisfy(defect -> {
             assertThat(defect.fileName()).isEqualTo("Mixed.JAVA");
             assertThat(defect.engine()).isEqualTo(DetectionEngine.PMD_CPD);

@@ -652,7 +652,7 @@ class PmdCpdAnalyzerTests {
     void appliesTheInclusiveNcssThreshold(int ncss, int expectedCount) {
         String source = countingMethod("total++;\n".repeat(ncss - 3));
 
-        var defects = analyzer.analyze("Counts.java", source);
+        var defects = analyzer.analyzePmd("Counts.java", source);
 
         assertThat(defects).hasSize(expectedCount).allSatisfy(defect -> {
             assertMaintainability(defect, "Counts.java", Severity.MEDIUM);
@@ -667,7 +667,7 @@ class PmdCpdAnalyzerTests {
     @ParameterizedTest
     @ValueSource(strings = {"total++; ", "total =\n    total + 1;\n"})
     void countsStatementsIndependentlyOfPhysicalLines(String statement) {
-        assertThat(analyzer.analyze("Counts.java", countingMethod(statement.repeat(57))))
+        assertThat(analyzer.analyzePmd("Counts.java", countingMethod(statement.repeat(57))))
                 .extracting(Defect::name, Defect::description)
                 .containsExactly(tuple(LONG_METHOD, "The method 'read()' has 60 NCSS (threshold 60)."));
     }
@@ -677,7 +677,7 @@ class PmdCpdAnalyzerTests {
     void ignoresCommentsAndBlankLinesWhenMeasuringNcss(String padding) {
         String source = countingMethod(padding.repeat(90) + "total++;\n".repeat(56));
 
-        assertThat(analyzer.analyze("Counts.java", source)).isEmpty();
+        assertThat(analyzer.analyzePmd("Counts.java", source)).isEmpty();
     }
 
     @Test
@@ -692,7 +692,7 @@ class PmdCpdAnalyzerTests {
                 }
                 """.formatted("total++; ".repeat(57).stripTrailing());
 
-        assertThat(analyzer.analyze("Counts.java", source))
+        assertThat(analyzer.analyzePmd("Counts.java", source))
                 .extracting(Defect::name, Defect::description)
                 .containsExactly(tuple(LONG_METHOD, "The method 'read()' has 60 NCSS (threshold 60)."));
     }
@@ -711,7 +711,7 @@ class PmdCpdAnalyzerTests {
                 }
                 """.formatted("System.out.println(1); ".repeat(65).stripTrailing(), shortMethods.stripTrailing());
 
-        assertThat(analyzer.analyze("Counts.java", source)).isEmpty();
+        assertThat(analyzer.analyzePmd("Counts.java", source)).isEmpty();
     }
 
     @ParameterizedTest
@@ -794,7 +794,7 @@ class PmdCpdAnalyzerTests {
 
     @Test
     void reportsAllEnabledFamiliesWithoutMergingDifferentFindingsAtTheSameLocation() {
-        var defects = analyzer.analyze("Both.JAVA", ALL_PHASES_SOURCE.replace("\n", "\r\n"));
+        var defects = analyzer.analyzePmd("Both.JAVA", ALL_PHASES_SOURCE.replace("\n", "\r\n"));
 
         assertThat(defects).allSatisfy(defect -> {
             assertThat(defect.fileName()).isEqualTo("Both.JAVA");
@@ -816,9 +816,9 @@ class PmdCpdAnalyzerTests {
 
     @Test
     void keepsMaintainabilityFindingsIndependentOnRepeatedAnalysis() {
-        var first = analyzer.analyze("Both.JAVA", ALL_PHASES_SOURCE);
-        assertThat(analyzer.analyze("Clean.java", "class Clean {}")).isEmpty();
-        var next = analyzer.analyze("Both.JAVA", ALL_PHASES_SOURCE);
+        var first = analyzer.analyzePmd("Both.JAVA", ALL_PHASES_SOURCE);
+        assertThat(analyzer.analyzePmd("Clean.java", "class Clean {}")).isEmpty();
+        var next = analyzer.analyzePmd("Both.JAVA", ALL_PHASES_SOURCE);
 
         assertThat(first).hasSize(8);
         assertThat(next).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
@@ -831,11 +831,11 @@ class PmdCpdAnalyzerTests {
         try (var executor = Executors.newFixedThreadPool(2)) {
             var mixed = executor.submit(() -> {
                 start.await(10, TimeUnit.SECONDS);
-                return analyzer.analyze("Both.JAVA", ALL_PHASES_SOURCE);
+                return analyzer.analyzePmd("Both.JAVA", ALL_PHASES_SOURCE);
             });
             var nesting = executor.submit(() -> {
                 start.await(10, TimeUnit.SECONDS);
-                return analyzer.analyze("Nested.java", sourceWithMethodBody(nestedIfs(3)));
+                return analyzer.analyzePmd("Nested.java", sourceWithMethodBody(nestedIfs(3)));
             });
 
             assertThat(mixed.get(20, TimeUnit.SECONDS)).hasSize(8)
