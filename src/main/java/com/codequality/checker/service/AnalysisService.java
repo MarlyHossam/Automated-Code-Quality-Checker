@@ -1,6 +1,8 @@
 package com.codequality.checker.service;
 
 import com.codequality.checker.analyzer.CodeAnalyzer;
+import com.codequality.checker.analyzer.EngineAnalysisResult;
+import com.codequality.checker.analyzer.EngineAnalysisStatus;
 import com.codequality.checker.dto.AnalysisRequest;
 import com.codequality.checker.dto.AnalysisResponse;
 import com.codequality.checker.dto.EngineRun;
@@ -40,7 +42,12 @@ import org.springframework.stereotype.Service;
 public class AnalysisService implements DisposableBean {
     public static final Duration DEFAULT_ENGINE_TIMEOUT = Duration.ofSeconds(10);
     private static final Logger log = LoggerFactory.getLogger(AnalysisService.class);
-    private static final int MAX_MESSAGE_LENGTH = 300;
+    static final int MAX_MESSAGE_LENGTH = 300;
+    static final String EXCEPTION_MESSAGE = "The engine failed during analysis. Technical details were logged on the server.";
+    static final String NULL_RESULT_MESSAGE = "The engine returned no result. Technical details were logged on the server.";
+    static final String DEFAULT_FAILED_MESSAGE = "The engine could not analyze this source.";
+    static final String DEFAULT_PARTIAL_MESSAGE = "The engine could not complete its analysis. Results may be incomplete.";
+    static final String DEFAULT_SKIPPED_MESSAGE = "The engine did not run for this analysis.";
     private static final Comparator<Defect> REPORT_ORDER = Comparator.comparingInt(Defect::lineNumber)
             .thenComparing(Defect::columnNumber, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(Defect::severity);
@@ -118,7 +125,7 @@ public class AnalysisService implements DisposableBean {
             } catch (ExecutionException exception) {
                 log.error("Engine {} failed for {}", engine, request.fileName(), exception.getCause());
                 runs.put(engine, new EngineRun(engine, engine.displayName(), EngineRun.Status.FAILED,
-                        elapsedMillis(started), 0, describe(exception.getCause())));
+                        elapsedMillis(started), 0, EXCEPTION_MESSAGE));
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
                 future.cancel(true);
@@ -144,7 +151,8 @@ public class AnalysisService implements DisposableBean {
         }
 
         List<EngineRun> engineRuns = List.copyOf(runs.values());
-        boolean anyCompleted = engineRuns.stream().anyMatch(run -> run.status() == EngineRun.Status.COMPLETED);
+        boolean anyCompleted = engineRuns.stream().anyMatch(run ->
+                run.status() == EngineRun.Status.COMPLETED || run.status() == EngineRun.Status.PARTIAL);
         boolean partial = engineRuns.stream().anyMatch(run -> run.status() != EngineRun.Status.COMPLETED);
 
         return new AnalysisResponse(UUID.randomUUID(), analyzedAt, request.fileName(),
@@ -154,42 +162,76 @@ public class AnalysisService implements DisposableBean {
                 statuses, engineRuns);
     }
 
-    /** Runs on a worker thread. Converts engine exceptions into a failed outcome so they never reach the caller. */
+    /**
+     * Runs on a worker thread. Converts the engine's {@link EngineAnalysisResult} into an outcome, and turns
+     * exceptions into a failed outcome so they never reach the caller. Users only see fixed messages; technical
+     * details go to the server log.
+     */
     private EngineOutcome runEngine(CodeAnalyzer analyzer, AnalysisRequest request) {
         long started = System.nanoTime();
         DetectionEngine engine = analyzer.engine();
+        EngineAnalysisResult reported;
         try {
-            List<Defect> result = analyzer.analyze(request.fileName(), request.sourceCode());
-            if (result == null) {
-                return EngineOutcome.failed(elapsedMillis(started), "The engine returned no result list.");
-            }
-            var valid = new ArrayList<Defect>();
-            int dropped = 0;
-            for (Defect defect : result) {
-                if (defect == null || defect.category() == null || defect.severity() == null
-                        || defect.lineNumber() < 1) {
-                    dropped++;
-                } else {
-                    valid.add(defect.withEngine(engine));
-                }
-            }
-            if (dropped > 0) {
-                log.warn("Engine {} returned {} invalid findings for {}", engine, dropped, request.fileName());
-            }
-            String note = dropped == 0 ? null : "Ignored " + dropped + " invalid finding" + (dropped == 1 ? "" : "s")
-                    + " (missing category or severity, or a line number below 1).";
-            return new EngineOutcome(EngineRun.Status.COMPLETED, elapsedMillis(started), List.copyOf(valid), note);
+            reported = analyzer.analyzeWithStatus(request.fileName(), request.sourceCode());
         } catch (Exception | LinkageError | StackOverflowError exception) {
             log.error("Engine {} failed for {}", engine, request.fileName(), exception);
-            return EngineOutcome.failed(elapsedMillis(started), describe(exception));
+            return EngineOutcome.failed(elapsedMillis(started), EXCEPTION_MESSAGE);
         }
+        if (reported == null) {
+            log.error("Engine {} returned a null result for {}", engine, request.fileName());
+            return EngineOutcome.failed(elapsedMillis(started), NULL_RESULT_MESSAGE);
+        }
+        switch (reported.status()) {
+            case FAILED -> {
+                return EngineOutcome.failed(elapsedMillis(started), safeMessage(reported.message(), DEFAULT_FAILED_MESSAGE));
+            }
+            case SKIPPED -> {
+                return new EngineOutcome(EngineRun.Status.SKIPPED, elapsedMillis(started), List.of(),
+                        safeMessage(reported.message(), DEFAULT_SKIPPED_MESSAGE));
+            }
+            default -> {
+                // SUCCESS and PARTIAL carry findings.
+            }
+        }
+
+        var valid = new ArrayList<Defect>();
+        int dropped = 0;
+        for (Defect defect : reported.defects()) {
+            if (defect == null || defect.category() == null || defect.severity() == null
+                    || defect.lineNumber() < 1) {
+                dropped++;
+            } else {
+                valid.add(defect.withEngine(engine));
+            }
+        }
+        if (dropped > 0) {
+            log.warn("Engine {} returned {} invalid findings for {}", engine, dropped, request.fileName());
+        }
+
+        var notes = new ArrayList<String>();
+        boolean partial = reported.status() == EngineAnalysisStatus.PARTIAL;
+        if (partial) {
+            notes.add(safeMessage(reported.message(), DEFAULT_PARTIAL_MESSAGE));
+        } else if (reported.message() != null && !reported.message().isBlank()) {
+            notes.add(safeMessage(reported.message(), ""));
+        }
+        if (dropped > 0) {
+            notes.add("Ignored " + dropped + " invalid finding" + (dropped == 1 ? "" : "s")
+                    + " (missing category or severity, or a line number below 1).");
+        }
+        return new EngineOutcome(partial ? EngineRun.Status.PARTIAL : EngineRun.Status.COMPLETED,
+                elapsedMillis(started), List.copyOf(valid), notes.isEmpty() ? null : String.join(" ", notes));
     }
 
-    private static String describe(Throwable failure) {
-        String text = failure.getClass().getSimpleName()
-                + (failure.getMessage() == null ? "" : ": " + failure.getMessage());
-        text = "Engine error: " + text;
-        return text.length() <= MAX_MESSAGE_LENGTH ? text : text.substring(0, MAX_MESSAGE_LENGTH - 1) + "…";
+    /**
+     * Engine messages are meant to be user-facing already. As a safeguard, remove control characters, collapse
+     * whitespace and cap the length so a careless message cannot flood or break the report.
+     */
+    static String safeMessage(String message, String fallback) {
+        if (message == null) return fallback;
+        String cleaned = message.replaceAll("\\p{Cntrl}", " ").replaceAll("\\s+", " ").trim();
+        if (cleaned.isEmpty()) return fallback;
+        return cleaned.length() <= MAX_MESSAGE_LENGTH ? cleaned : cleaned.substring(0, MAX_MESSAGE_LENGTH - 3) + "...";
     }
 
     private static long elapsedMillis(long startedNanos) {

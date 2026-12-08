@@ -14,6 +14,8 @@ public record EngineRun(DetectionEngine id, String name, Status status, long dur
     public enum Status {
         /** The engine finished and its findings are in the report. */
         COMPLETED,
+        /** The engine reported useful findings but could not run all of its analysis; see the message. */
+        PARTIAL,
         /** The engine threw an exception or returned an unusable result. */
         FAILED,
         /** The engine did not finish within the configured timeout. */
