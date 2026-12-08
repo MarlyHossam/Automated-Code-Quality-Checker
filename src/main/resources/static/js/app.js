@@ -1,4 +1,6 @@
-import { analyzeSource, fetchEngines } from "./api.js";
+import {
+    analyzeSource, clearHistory, compareAnalyses, fetchEngines, fetchHistory, fetchHistoryEntry, fetchPdfReport
+} from "./api.js";
 import { demoEngineNames, demoReport, sampleFileName, sampleSource } from "./demo-data.js";
 
 const byId = id => document.getElementById(id);
@@ -23,14 +25,23 @@ const liveSample = `public class LogicSample {
         int remainingItems = 10 % 0;
     }
 }`;
+const runStatuses = { COMPLETED: "Completed", FAILED: "Failed", TIMED_OUT: "Timed out", SKIPPED: "Not implemented" };
 const reports = { live: null, demo: null };
 let selectedDefect = null;
 let pending = null;
 let inputRevision = 0;
+let historyEntries = [];
+let historyRequest = 0;
 
 const activeReport = () => reports[mode.checked ? "demo" : "live"];
 const matchesSample = () => fileName.value === sampleFileName && source.value === sampleSource;
-const hasCoverage = report => report?.origin === "demo" || report?.engines.some(engine => engine.implemented);
+const hasCoverage = report => report?.origin === "demo" || (report?.engineRuns
+    ? report.engineRuns.some(run => run.status === "COMPLETED")
+    : Boolean(report?.engines.some(engine => engine.implemented)));
+const scoreText = quality => quality?.score == null ? "—" : quality.score + " · " + quality.grade;
+const gradeClass = grade => ({ A: "success", B: "success", C: "medium", D: "medium", F: "high" })[grade] ?? "";
+const formatTime = iso => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+const signed = value => (value > 0 ? "+" : "") + value;
 
 function element(tag, value, className) {
     const node = document.createElement(tag);
@@ -41,13 +52,14 @@ function element(tag, value, className) {
 
 function navigate() {
     const requested = location.hash.slice(1);
-    const active = ["dashboard", "analyzer", "report"].includes(requested) ? requested : "analyzer";
+    const active = ["dashboard", "analyzer", "report", "history"].includes(requested) ? requested : "analyzer";
     document.querySelectorAll("[data-view]").forEach(view => { view.hidden = view.id !== active; });
     document.querySelectorAll("nav a").forEach(link => {
         if (link.hash === "#" + active) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
     });
     if (active === "analyzer") syncScroll();
+    if (active === "history") loadHistory();
 }
 
 function setStatus(message, type = "") {
@@ -63,7 +75,13 @@ function syncScroll() {
     gutter.scrollTop = source.scrollTop;
 }
 
-function renderEngines(engines) {
+function runSummary(run) {
+    if (run.status === "SKIPPED") return "";
+    return "Last run: " + runStatuses[run.status] + " · " + run.durationMs + " ms" +
+        (run.status === "COMPLETED" ? " · " + run.defectsFound + " findings" : "");
+}
+
+function renderEngines(engines, runs = []) {
     const status = byId("engine-status");
     status.hidden = true;
     byId("engine-list").replaceChildren(...engines.map(engine => {
@@ -73,6 +91,10 @@ function renderEngines(engines) {
             element("p", engine.purpose),
             element("p", engine.implemented ? "Implemented" : "Pending implementation",
                 engine.implemented ? "engine-state success" : "engine-state"));
+        const run = runs.find(candidate => candidate.id === engine.id);
+        if (run && runSummary(run)) {
+            card.append(element("p", runSummary(run), run.status === "COMPLETED" ? "muted" : "error"));
+        }
         return card;
     }));
 }
@@ -135,9 +157,12 @@ function updateSelection(defect) {
 }
 
 function stats(id, report) {
-    const entries = [["Total defects", report?.totalDefects], ...severities.map(severity => [
-        severity[0] + severity.slice(1).toLowerCase(), report?.severityCounts[severity], severity.toLowerCase()
-    ])];
+    const entries = [
+        ["Quality score", scoreText(report?.qualityScore), gradeClass(report?.qualityScore?.grade)],
+        ["Total defects", report?.totalDefects],
+        ...severities.map(severity => [
+            severity[0] + severity.slice(1).toLowerCase(), report?.severityCounts[severity], severity.toLowerCase()
+        ])];
     byId(id).replaceChildren(...entries.map(([label, count, style]) => {
         const card = element("div", undefined, "stat");
         card.append(element("span", label), element("strong", hasCoverage(report) ? count : "—", style));
@@ -179,10 +204,44 @@ function chart(report) {
 
 function coverage(report) {
     if (report.origin === "demo") return "Demo report · Illustrative findings only.";
-    const pending = report.engines.filter(engine => !engine.implemented);
-    if (pending.length === report.engines.length) return "All detection engines are pending implementation. Defect status is undetermined.";
-    if (pending.length) return "Partial coverage. Pending engines: " + pending.map(engine => engine.name).join(", ") + ".";
+    const runs = report.engineRuns ?? report.engines.map(engine => ({
+        ...engine, status: engine.implemented ? "COMPLETED" : "SKIPPED"
+    }));
+    const names = status => runs.filter(run => run.status === status).map(run => run.name);
+    const failed = [...names("FAILED"), ...names("TIMED_OUT")];
+    const skipped = names("SKIPPED");
+    const failure = failed.length ? " Did not finish: " + failed.join(", ") + "." : "";
+    if (!hasCoverage(report)) {
+        return skipped.length === runs.length
+            ? "All detection engines are pending implementation. Defect status is undetermined."
+            : "No detection engine completed. Defect status is undetermined." + failure;
+    }
+    if (failed.length || skipped.length) {
+        return "Partial coverage." + (skipped.length ? " Pending engines: " + skipped.join(", ") + "." : "") + failure;
+    }
     return "All detection engines ran.";
+}
+
+function renderEngineRuns(report) {
+    const rows = document.createDocumentFragment();
+    const runs = report?.engineRuns ?? [];
+    runs.forEach(run => {
+        const row = element("tr");
+        const ok = run.status === "COMPLETED";
+        row.append(element("td", run.name),
+            element("td", runStatuses[run.status] ?? run.status, ok ? "success" : run.status === "SKIPPED" ? "muted" : "error"),
+            element("td", run.status === "SKIPPED" ? "—" : run.durationMs + " ms"),
+            element("td", ok ? run.defectsFound : "—"),
+            element("td", run.message ?? "", "muted"));
+        rows.append(row);
+    });
+    byId("engine-run-rows").replaceChildren(rows);
+    const note = !report ? "" : report.origin === "demo" ? "Detection engines are not run in Demo Mode." :
+        (report.duplicatesRemoved ? report.duplicatesRemoved + " duplicate finding" +
+            (report.duplicatesRemoved === 1 ? " was" : "s were") + " removed. " : "") +
+        "Findings counts are before duplicates are removed.";
+    byId("engine-run-note").textContent = note;
+    byId("engine-run-note").className = "muted";
 }
 
 function engineName(report, defect) {
@@ -279,8 +338,10 @@ function renderReports() {
     latest.replaceChildren();
     const meta = report ? [
         report.fileName,
+        report.analyzedAt ? formatTime(report.analyzedAt) : "",
         report.origin === "live" ? report.executionTimeMs + " ms" : "",
-        hasCoverage(report) ? report.totalDefects + " findings" : "No engines ran"
+        hasCoverage(report) ? report.totalDefects + " findings" : "No engines ran",
+        report.duplicatesRemoved ? report.duplicatesRemoved + " duplicates removed" : ""
     ].filter(Boolean).join(" · ") : "";
     if (report) {
         const link = element("a", "View analysis report");
@@ -293,6 +354,11 @@ function renderReports() {
     byId("report-body").hidden = !report;
     byId("report-empty").hidden = Boolean(report);
     byId("export-report").disabled = !report;
+    const pdf = byId("pdf-report");
+    pdf.disabled = !report?.id || report.origin !== "live";
+    pdf.title = report?.origin === "demo" ? "PDF reports are available for live analyses." : "";
+    byId("report-status").textContent = "";
+    renderEngineRuns(report);
     renderFindings();
     renderTable();
 }
@@ -360,7 +426,7 @@ async function runAnalysis() {
         const result = await analyzeSource(name, text, request.signal);
         if (pending !== request) return;
         reports.live = { ...result, origin: "live", sourceCode: text };
-        renderEngines(result.engines);
+        renderEngines(result.engines, result.engineRuns);
         setStatus(coverage(reports.live), hasCoverage(reports.live) ? "success" : "");
     } catch (error) {
         if (!request.signal.aborted) {
@@ -373,6 +439,185 @@ async function runAnalysis() {
         }
     }
 }
+
+const serverError = error => error instanceof TypeError
+    ? "Could not reach the server. Check that Spring Boot is running." : error.message;
+
+function showStatus(id, message, type = "") {
+    byId(id).textContent = message;
+    byId(id).className = type;
+}
+
+function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = element("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function downloadPdf(id, javaFileName, statusId) {
+    showStatus(statusId, "Creating the PDF report…");
+    try {
+        download(await fetchPdfReport(id), javaFileName.replace(/\.java$/i, "") + "-report.pdf");
+        showStatus(statusId, "PDF report downloaded.", "success");
+    } catch (error) {
+        showStatus(statusId, serverError(error), "error");
+    }
+}
+
+function historyLabel(entry) {
+    return formatTime(entry.analyzedAt) + " · " + entry.fileName + " · score " +
+        (entry.qualityScore == null ? "—" : entry.qualityScore);
+}
+
+async function loadHistory() {
+    const request = ++historyRequest;
+    showStatus("history-status", "Loading history…");
+    try {
+        const entries = await fetchHistory();
+        if (request !== historyRequest) return;
+        historyEntries = entries;
+        renderHistory();
+    } catch (error) {
+        if (request === historyRequest) showStatus("history-status", serverError(error), "error");
+    }
+}
+
+function renderHistory() {
+    const rows = document.createDocumentFragment();
+    historyEntries.forEach(entry => {
+        const row = element("tr");
+        const actions = element("td", undefined, "row-actions");
+        const open = element("button", "Open");
+        open.setAttribute("aria-label", "Open the analysis of " + entry.fileName + " from " + formatTime(entry.analyzedAt));
+        open.addEventListener("click", () => openHistoryEntry(entry.id));
+        const pdf = element("button", "PDF");
+        pdf.setAttribute("aria-label", "Download the PDF report of " + entry.fileName + " from " + formatTime(entry.analyzedAt));
+        pdf.addEventListener("click", () => downloadPdf(entry.id, entry.fileName, "history-status"));
+        actions.append(open, pdf);
+        const counts = severities.map(level => entry.severityCounts[level]).join(" · ");
+        row.append(element("td", formatTime(entry.analyzedAt)), element("td", entry.fileName),
+            element("td", entry.qualityScore == null ? "—" : entry.qualityScore + " · " + entry.grade, gradeClass(entry.grade)),
+            element("td", entry.totalDefects), element("td", counts), actions);
+        rows.append(row);
+    });
+    byId("history-rows").replaceChildren(rows);
+    showStatus("history-status", historyEntries.length
+        ? historyEntries.length + " saved " + (historyEntries.length === 1 ? "analysis" : "analyses") + ", newest first."
+        : "No saved analyses yet. Live analyses appear here. Demo Mode results are not saved.");
+    byId("clear-history").disabled = !historyEntries.length;
+
+    const base = byId("compare-base");
+    const target = byId("compare-target");
+    const previous = [base.value, target.value];
+    [base, target].forEach(select => select.replaceChildren(...historyEntries.map(entry => {
+        const option = element("option", historyLabel(entry));
+        option.value = entry.id;
+        return option;
+    })));
+    const known = id => historyEntries.some(entry => entry.id === id);
+    base.value = known(previous[0]) ? previous[0] : (historyEntries[1] ?? historyEntries[0])?.id ?? "";
+    target.value = known(previous[1]) ? previous[1] : historyEntries[0]?.id ?? "";
+    byId("compare-run").disabled = historyEntries.length < 2;
+}
+
+async function openHistoryEntry(id) {
+    showStatus("history-status", "Opening the analysis…");
+    try {
+        const entry = await fetchHistoryEntry(id);
+        if (mode.checked) {
+            mode.checked = false;
+            mode.dispatchEvent(new Event("change"));
+        }
+        setEditor(entry.report.fileName, entry.sourceCode);
+        reports.live = { ...entry.report, origin: "live", sourceCode: entry.sourceCode };
+        renderEngines(entry.report.engines, entry.report.engineRuns);
+        renderReports();
+        location.hash = "#report";
+    } catch (error) {
+        showStatus("history-status", serverError(error), "error");
+    }
+}
+
+function defectList(title, defects, emptyMessage) {
+    const section = element("div");
+    section.append(element("h3", title));
+    if (!defects.length) {
+        section.append(element("p", emptyMessage, "muted"));
+        return section;
+    }
+    const list = element("ul", undefined, "defect-list");
+    defects.forEach(defect => {
+        const item = element("li");
+        item.append(element("strong", defect.name), element("span",
+            defect.severity + " · " + categories[defect.category] + " · Line " + defect.lineNumber,
+            defect.severity.toLowerCase()));
+        list.append(item);
+    });
+    section.append(list);
+    return section;
+}
+
+function renderComparison(comparison) {
+    const card = (label, value, style) => {
+        const stat = element("div", undefined, "stat");
+        stat.append(element("span", label), element("strong", value, style));
+        return stat;
+    };
+    const change = (value, betterWhenLower) => value === 0 ? "" :
+        (value < 0) === betterWhenLower ? "success" : "high";
+    const statCards = element("div", undefined, "stats");
+    statCards.append(
+        card("Score change", comparison.scoreChange == null ? "—" : signed(comparison.scoreChange),
+            comparison.scoreChange == null ? "" : change(comparison.scoreChange, false)),
+        card("Defect change", signed(comparison.totalDefectsChange), change(comparison.totalDefectsChange, true)),
+        card("New defects", comparison.newDefects.length, comparison.newDefects.length ? "high" : ""),
+        card("Resolved defects", comparison.resolvedDefects.length, comparison.resolvedDefects.length ? "success" : ""),
+        card("Unchanged", comparison.unchangedDefects));
+    const severityText = severities.map(level => level + " " + signed(comparison.severityChanges[level])).join(" · ");
+    const summary = element("p", "From " + historyLabel(comparison.base) + " to " + historyLabel(comparison.target) +
+        ". Severity changes: " + severityText + ".", "compare-summary");
+    const lists = element("div", undefined, "compare-lists");
+    lists.append(defectList("New defects", comparison.newDefects, "No new defects."),
+        defectList("Resolved defects", comparison.resolvedDefects, "No resolved defects."));
+    byId("comparison").replaceChildren(summary, statCards, lists);
+}
+
+async function runComparison() {
+    const baseId = byId("compare-base").value;
+    const targetId = byId("compare-target").value;
+    if (baseId === targetId) {
+        showStatus("compare-status", "Choose two different analyses.", "error");
+        return;
+    }
+    showStatus("compare-status", "Comparing…");
+    try {
+        renderComparison(await compareAnalyses(baseId, targetId));
+        showStatus("compare-status", "");
+    } catch (error) {
+        byId("comparison").replaceChildren();
+        showStatus("compare-status", serverError(error), "error");
+    }
+}
+
+byId("compare-run").addEventListener("click", runComparison);
+byId("clear-history").addEventListener("click", async () => {
+    if (!confirm("Delete all saved analyses from the server? Their PDF reports will no longer be available.")) return;
+    try {
+        await clearHistory();
+        byId("comparison").replaceChildren();
+        showStatus("compare-status", "");
+        await loadHistory();
+    } catch (error) {
+        showStatus("history-status", serverError(error), "error");
+    }
+});
+byId("pdf-report").addEventListener("click", () => {
+    const report = activeReport();
+    if (report?.id) downloadPdf(report.id, report.fileName, "report-status");
+});
 
 for (const title of Object.entries(categories)) {
     const option = element("option", title[1]);
@@ -431,12 +676,8 @@ mode.addEventListener("change", () => {
 byId("analyze-code").addEventListener("click", runAnalysis);
 byId("export-report").addEventListener("click", () => {
     const { sourceCode, ...report } = activeReport();
-    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
-    const link = element("a");
-    link.href = url;
-    link.download = (report.origin === "demo" ? "demo-" : "") + report.fileName + "-report.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    download(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+        (report.origin === "demo" ? "demo-" : "") + report.fileName + "-report.json");
 });
 
 navigate();
