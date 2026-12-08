@@ -1,48 +1,49 @@
 package com.codequality.checker.analyzer.pmd;
 
+import net.sourceforge.pmd.lang.ast.Node;
+import net.sourceforge.pmd.lang.java.ast.ASTExecutableDeclaration;
 import net.sourceforge.pmd.lang.java.ast.ASTIfStatement;
-import net.sourceforge.pmd.lang.java.ast.ASTStatement;
+import net.sourceforge.pmd.lang.java.ast.ASTLambdaExpression;
+import net.sourceforge.pmd.lang.java.ast.ASTTypeDeclaration;
 import net.sourceforge.pmd.lang.java.rule.design.AvoidDeeplyNestedIfStmtsRule;
-import net.sourceforge.pmd.reporting.RuleContext;
+import net.sourceforge.pmd.lang.rule.RuleTargetSelector;
 
 /**
- * Extends PMD's if-depth check to count nesting inside else bodies while
- * keeping a direct else-if at the same level.
+ * Counts enclosing if statements within one executable scope. A direct else-if stays at the same level.
  */
 public final class ConditionalNestingRule extends AvoidDeeplyNestedIfStmtsRule {
-    private int depth;
-    private int problemDepth;
-
     @Override
-    public void start(RuleContext context) {
-        depth = 0;
-        problemDepth = (Integer) getProperty(getPropertyDescriptor("problemDepth"));
+    protected RuleTargetSelector buildTargetSelector() {
+        return RuleTargetSelector.forTypes(ASTIfStatement.class);
     }
 
     @Override
     public Object visit(ASTIfStatement node, Object data) {
-        if (depth + 1 == problemDepth) {
+        int problemDepth = (Integer) getProperty(getPropertyDescriptor("problemDepth"));
+        if (!isElseIf(node, node.getParent()) && conditionalDepth(node) == problemDepth) {
             asCtx(data).addViolation(node, problemDepth);
-            return data;
-        }
-
-        super.apply(node.getCondition(), asCtx(data));
-        visitNestedBranch(node.getThenBranch(), data);
-        ASTStatement elseBranch = node.getElseBranch();
-        if (elseBranch instanceof ASTIfStatement nextIf) {
-            visit(nextIf, data);
-        } else if (elseBranch != null) {
-            visitNestedBranch(elseBranch, data);
         }
         return data;
     }
 
-    private void visitNestedBranch(ASTStatement branch, Object data) {
-        depth++;
-        try {
-            super.apply(branch, asCtx(data));
-        } finally {
-            depth--;
+    private static int conditionalDepth(ASTIfStatement statement) {
+        int depth = 1;
+        Node child = statement;
+        for (Node parent = statement.getParent(); parent != null; parent = parent.getParent()) {
+            if (parent instanceof ASTLambdaExpression || parent instanceof ASTExecutableDeclaration
+                    || parent instanceof ASTTypeDeclaration) {
+                break;
+            }
+            if (parent instanceof ASTIfStatement && !isElseIf(child, parent)) {
+                depth++;
+            }
+            child = parent;
         }
+        return depth;
+    }
+
+    private static boolean isElseIf(Node child, Node parent) {
+        return child instanceof ASTIfStatement && parent instanceof ASTIfStatement enclosing
+                && enclosing.getElseBranch() == child;
     }
 }

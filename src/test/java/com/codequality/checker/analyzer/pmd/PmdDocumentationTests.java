@@ -382,6 +382,68 @@ class PmdDocumentationTests {
     }
 
     @Test
+    void verifiesSameFileSuperclassInheritanceAndInlineTagDescriptions() {
+        String source = """
+                class Parent {
+                    /** Calculates a value.
+                     * @param original The input
+                     * @return The result
+                     */
+                    public int calculate(int original) { return original; }
+                }
+                class Child extends Parent {
+                    /** Extends {@inheritDoc} with a different implementation.
+                     * @param input {@inheritDoc}
+                     * @return {@inheritDoc}
+                     */
+                    @Override public int calculate(int input) { return input + 1; }
+
+                    /** Gives an independent overload. */
+                    public int calculate(String input) { return input.length(); }
+                }
+                """;
+        assertThat(docs("Example.java", source)).extracting(Defect::name, Defect::lineNumber, Defect::description)
+                .containsExactly(tuple(INSUFFICIENT, 16, "Javadoc is incomplete: missing @param input; missing @return."));
+    }
+
+    @Test
+    void keepsIncompleteAndUnverifiableOverridesDistinguishable() {
+        String source = """
+                interface Contract {
+                    /** Computes a value.
+                     * @param input Input
+                     */
+                    int calculate(int input);
+                }
+                class Example implements Contract {
+                    /** {@inheritDoc} */
+                    @Override public int calculate(int input) { return input; }
+
+                    /** {@inheritDoc} */
+                    @Override public String toString() { return "example"; }
+                }
+                """;
+        assertThat(docs("Example.java", source)).extracting(Defect::name, Defect::lineNumber, Defect::description)
+                .containsExactly(tuple(INSUFFICIENT, 5, "Javadoc is incomplete: missing @return."),
+                        tuple(INSUFFICIENT, 9, "Javadoc is incomplete: empty Javadoc."),
+                        tuple(INSUFFICIENT, 12, "Javadoc is incomplete: empty Javadoc."));
+    }
+
+    @Test
+    void doesNotExemptAccessorNamesWithSideEffectsValidationOrShadowedWrites() {
+        String source = """
+                class Example {
+                    private int value;
+                    public int getValue() { System.out.println(value); return value; }
+                    public void setValue(int value) { if (value < 0) { return; } this.value = value; }
+                    public void setValue(long value) { value = value; }
+                }
+                """;
+        assertThat(docs("Example.java", source)).extracting(Defect::name, Defect::lineNumber)
+                .containsExactly(tuple(MISSING, 3), tuple(MISSING, 4), tuple(MISSING, 5));
+    }
+
+    @Test
     void appliesConservativeTypeScopeButIncludesImplicitPublicInterfaceMethods() {
         String source = """
                 class Example {
