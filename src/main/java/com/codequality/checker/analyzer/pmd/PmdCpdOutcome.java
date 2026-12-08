@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import net.sourceforge.pmd.lang.ast.ParseException;
 
-/** Request-local results retained until the shared analyzer contract can report partial success. */
+/** Request-local findings and technical diagnostics from the independent PMD and CPD stages. */
 record PmdCpdOutcome(Stage pmd, Stage cpd) {
     record Stage(List<Defect> findings, Throwable failure) {
         Stage {
@@ -40,6 +40,9 @@ record PmdCpdOutcome(Stage pmd, Stage cpd) {
             return null;
         }
         if (pmd.completed()) {
+            if (!cpd.findings().isEmpty()) {
+                return "Duplicate code checks could not be completed; PMD rule findings and available duplication results are included.";
+            }
             return "Duplicate code checks could not be completed; PMD rule findings are included.";
         }
         if (cpd.completed()) {

@@ -798,7 +798,7 @@ class PmdCpdAnalyzerTests {
 
         assertThat(defects).allSatisfy(defect -> {
             assertThat(defect.fileName()).isEqualTo("Both.JAVA");
-            assertThat(defect.engine()).isEqualTo(DetectionEngine.PMD_CPD);
+            assertThat(defect.engine()).isNull();
             assertThat(defect.description()).isNotBlank();
             assertThat(defect.suggestedSolution()).isNotBlank();
         }).extracting(Defect::name, Defect::category, Defect::severity, Defect::lineNumber, Defect::columnNumber)
@@ -890,7 +890,7 @@ class PmdCpdAnalyzerTests {
 
     private static void assertMaintainability(Defect defect, String fileName, Severity severity) {
         assertThat(defect.id()).isNotNull();
-        assertThat(defect.engine()).isEqualTo(DetectionEngine.PMD_CPD);
+        assertThat(defect.engine()).isNull();
         assertThat(defect.category()).isEqualTo(DefectType.MAINTAINABILITY);
         assertThat(defect.severity()).isEqualTo(severity);
         assertThat(defect.fileName()).isEqualTo(fileName);
@@ -909,7 +909,7 @@ class PmdCpdAnalyzerTests {
     private static void assertEmptyBranchDetails(Defect defect, String fileName) {
         assertThat(defect.id()).isNotNull();
         assertThat(defect.name()).isEqualTo(EMPTY_BRANCH);
-        assertThat(defect.engine()).isEqualTo(DetectionEngine.PMD_CPD);
+        assertThat(defect.engine()).isNull();
         assertThat(defect.category()).isEqualTo(DefectType.LOGIC);
         assertThat(defect.severity()).isEqualTo(Severity.MEDIUM);
         assertThat(defect.fileName()).isEqualTo(fileName);
@@ -920,7 +920,7 @@ class PmdCpdAnalyzerTests {
     private static void assertLocationAndClassification(
             Defect defect, String fileName, int lineNumber, int columnNumber) {
         assertThat(defect.id()).isNotNull();
-        assertThat(defect.engine()).isEqualTo(DetectionEngine.PMD_CPD);
+        assertThat(defect.engine()).isNull();
         assertThat(defect.category()).isEqualTo(DefectType.VARIABLE_DATA);
         assertThat(defect.severity()).isEqualTo(Severity.LOW);
         assertThat(defect.fileName()).isEqualTo(fileName);

@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.codequality.checker.model.Defect;
 import com.codequality.checker.model.DefectType;
-import com.codequality.checker.model.DetectionEngine;
 import com.codequality.checker.model.Severity;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -61,7 +60,7 @@ class PmdCpdOutcomeTests {
         });
         assertThat(outcome.findings()).hasSize(11).allSatisfy(defect -> {
             assertThat(defect.fileName()).isEqualTo(FILE_NAME);
-            assertThat(defect.engine()).isEqualTo(DetectionEngine.PMD_CPD);
+            assertThat(defect.engine()).isNull();
             assertThat(defect.suggestedSolution()).isNotBlank();
         }).extracting(Defect::id).doesNotContainNull().doesNotHaveDuplicates();
 
@@ -281,7 +280,7 @@ class PmdCpdOutcomeTests {
                 """.formatted(statements) + DUPLICATE;
     }
 
-    private static PmdCpdAnalyzer withStages(Supplier<List<Defect>> pmd, Supplier<PmdCpdOutcome.Stage> cpd) {
+    static PmdCpdAnalyzer withStages(Supplier<List<Defect>> pmd, Supplier<PmdCpdOutcome.Stage> cpd) {
         return new PmdCpdAnalyzer() {
             @Override
             List<Defect> analyzePmd(String fileName, String sourceCode) {

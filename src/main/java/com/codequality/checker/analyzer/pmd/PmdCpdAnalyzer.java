@@ -1,6 +1,7 @@
 package com.codequality.checker.analyzer.pmd;
 
 import com.codequality.checker.analyzer.CodeAnalyzer;
+import com.codequality.checker.analyzer.EngineAnalysisResult;
 import com.codequality.checker.model.Defect;
 import com.codequality.checker.model.DefectType;
 import com.codequality.checker.model.DetectionEngine;
@@ -87,6 +88,19 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
         return DetectionEngine.PMD_CPD;
     }
 
+    @Override
+    public EngineAnalysisResult analyzeWithStatus(String fileName, String sourceCode) {
+        var outcome = analyzeStages(fileName, sourceCode);
+        if (outcome.completed()) {
+            return EngineAnalysisResult.success(outcome.findings());
+        }
+        if (outcome.partial()) {
+            return EngineAnalysisResult.partial(outcome.findings(), outcome.message());
+        }
+        return EngineAnalysisResult.failed(outcome.message());
+    }
+
+    /** Retains the exception behavior for callers that still use the list API directly. */
     @Override
     public List<Defect> analyze(String fileName, String sourceCode) {
         PmdCpdOutcome outcome = analyzeStages(fileName, sourceCode);
@@ -192,7 +206,7 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
         int column = violation.getBeginColumn();
         return new Defect(UUID.randomUUID(), details.name(), details.category(), details.severity(),
                 fileName, violation.getBeginLine(), column > 0 ? column : null,
-                violation.getDescription(), details.suggestedSolution(), engine());
+                violation.getDescription(), details.suggestedSolution());
     }
 
     private record FindingDetails(String name, DefectType category, Severity severity, String suggestedSolution) {}
