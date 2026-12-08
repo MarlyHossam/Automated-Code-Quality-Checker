@@ -18,6 +18,9 @@ export const demoReport = {
     severityCounts: { HIGH: 1, MEDIUM: 1, LOW: 1 },
     categoryCounts: { SYNTAX: 1, VARIABLE_DATA: 1, LOGIC: 1, MAINTAINABILITY: 0 },
     executionTimeMs: null,
+    duplicatesRemoved: 0,
+    // One HIGH, one MEDIUM and one LOW finding: 100 - 10 - 5 - 2.
+    qualityScore: { score: 83, grade: "B", penalty: 17, partialCoverage: false },
     defects: [
         {
             id: "demo-unused", name: "Unused local variable", category: "VARIABLE_DATA",
