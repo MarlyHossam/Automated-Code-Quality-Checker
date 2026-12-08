@@ -45,12 +45,12 @@ class PmdCpdActivationTests {
         var report = response.getBody();
         assertThat(report).isNotNull();
         assertThat(report.engines()).extracting(EngineStatus::id, EngineStatus::implemented)
-                .containsExactly(tuple(DetectionEngine.JAVA_COMPILER, false), tuple(DetectionEngine.CUSTOM_LOGIC, true),
+                .containsExactly(tuple(DetectionEngine.JAVA_COMPILER, true), tuple(DetectionEngine.CUSTOM_LOGIC, true),
                         tuple(DetectionEngine.PMD_CPD, true));
-        assertThat(report.engineRuns()).extracting(EngineRun::id, EngineRun::status)
-                .containsExactly(tuple(DetectionEngine.JAVA_COMPILER, EngineRun.Status.SKIPPED),
-                        tuple(DetectionEngine.CUSTOM_LOGIC, EngineRun.Status.COMPLETED),
-                        tuple(DetectionEngine.PMD_CPD, EngineRun.Status.COMPLETED));
+        assertThat(report.engineRuns()).extracting(EngineRun::id, EngineRun::status, EngineRun::defectsFound)
+                .containsExactly(tuple(DetectionEngine.JAVA_COMPILER, EngineRun.Status.COMPLETED, 0),
+                        tuple(DetectionEngine.CUSTOM_LOGIC, EngineRun.Status.COMPLETED, 1),
+                        tuple(DetectionEngine.PMD_CPD, EngineRun.Status.COMPLETED, 2));
         assertThat(report.defects()).extracting(Defect::name, Defect::engine).containsExactlyInAnyOrder(
                 tuple("Duplicate code block", DetectionEngine.PMD_CPD),
                 tuple("Empty conditional branch", DetectionEngine.PMD_CPD),
