@@ -51,7 +51,7 @@ class HistoryApiTests {
         assertThat(report.path("qualityScore").path("grade").asText()).isEqualTo("B");
         assertThat(report.path("qualityScore").path("partialCoverage").asBoolean()).isTrue();
         assertThat(report.path("engineRuns")).extracting(run -> run.path("status").asText())
-                .containsExactly("SKIPPED", "COMPLETED", "SKIPPED");
+                .containsExactly("COMPLETED", "COMPLETED", "SKIPPED");
         assertThat(report.path("engineRuns").get(1).path("defectsFound").asInt()).isEqualTo(2);
     }
 
