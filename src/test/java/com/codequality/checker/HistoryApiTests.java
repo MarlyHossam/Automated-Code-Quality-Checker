@@ -51,10 +51,11 @@ class HistoryApiTests {
         assertThat(report.path("totalDefects").asInt()).isEqualTo(4);
         assertThat(report.path("qualityScore").path("score").asInt()).isEqualTo(81);
         assertThat(report.path("qualityScore").path("grade").asText()).isEqualTo("B");
-        assertThat(report.path("qualityScore").path("partialCoverage").asBoolean()).isTrue();
+        assertThat(report.path("qualityScore").path("partialCoverage").isBoolean()).isTrue();
+        assertThat(report.path("qualityScore").path("partialCoverage").asBoolean()).isFalse();
         assertThat(report.path("engineRuns")).extracting(run -> tuple(run.path("id").asText(),
                         run.path("status").asText(), run.path("defectsFound").asInt()))
-                .containsExactly(tuple("JAVA_COMPILER", "SKIPPED", 0), tuple("CUSTOM_LOGIC", "COMPLETED", 2),
+                .containsExactly(tuple("JAVA_COMPILER", "COMPLETED", 0), tuple("CUSTOM_LOGIC", "COMPLETED", 2),
                         tuple("PMD_CPD", "COMPLETED", 2));
     }
 

@@ -50,9 +50,10 @@ class AnalysisApplicationTests {
         }
         assertThat(body.path("engines")).isEqualTo(client.getForObject("/api/engines", JsonNode.class));
         assertThat(body.path("qualityScore").path("score").asInt(-1)).isEqualTo(100);
-        assertThat(body.path("qualityScore").path("partialCoverage").asBoolean()).isTrue();
+        assertThat(body.path("qualityScore").path("partialCoverage").isBoolean()).isTrue();
+        assertThat(body.path("qualityScore").path("partialCoverage").asBoolean()).isFalse();
         assertThat(body.path("engineRuns")).extracting(run -> run.path("status").asText())
-                .containsExactly("SKIPPED", "COMPLETED", "COMPLETED");
+                .containsExactly("COMPLETED", "COMPLETED", "COMPLETED");
     }
 
     @Test
@@ -72,7 +73,7 @@ class AnalysisApplicationTests {
             assertThat(engine.path("implemented").isBoolean()).isTrue();
         });
         assertThat(engines).extracting(engine -> engine.path("implemented").asBoolean())
-                .containsExactly(false, true, true);
+                .containsExactly(true, true, true);
     }
 
     @Test
@@ -136,7 +137,9 @@ class AnalysisApplicationTests {
     void skipsCustomLogicChecksWhenSourceCannotBeParsed() {
         var response = post(Map.of("fileName", "Main.java", "sourceCode", "class Main {"));
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody().path("totalDefects").asInt(-1)).isZero();
+        assertThat(response.getBody().path("totalDefects").asInt(-1)).isEqualTo(1);
+        assertThat(response.getBody().path("defects")).singleElement()
+                .satisfies(finding -> assertThat(finding.path("engine").asText()).isEqualTo("JAVA_COMPILER"));
     }
 
     @ParameterizedTest
