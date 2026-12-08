@@ -14,6 +14,18 @@ const categories = {
     SYNTAX: "Syntax", VARIABLE_DATA: "Variable & data", LOGIC: "Logic", MAINTAINABILITY: "Maintainability"
 };
 const statusLabels = { COMPLETE: "Complete", PARTIAL: "Partial", NOT_ANALYZED: "Not analyzed" };
+const liveSample = `public class LogicSample {
+    void checkOrder(int[] quantities) {
+        if (false) {
+            System.out.println("Checking order");
+        }
+        for (int item = 0; item <= quantities.length; item++) {
+            System.out.println(quantities[item]);
+        }
+        int pricePerItem = 100 / 0;
+        int remainingItems = 10 % 0;
+    }
+}`;
 const reports = { live: null, demo: null };
 let historyEntries = [];
 let selectedDefect = null;
@@ -38,7 +50,7 @@ function element(tag, value, className) {
 
 function navigate() {
     const requested = location.hash.slice(1);
-    const active = ["dashboard", "analyzer", "report", "history"].includes(requested) ? requested : "dashboard";
+    const active = ["dashboard", "analyzer", "report", "history"].includes(requested) ? requested : "analyzer";
     document.querySelectorAll("[data-view]").forEach(view => { view.hidden = view.id !== active; });
     document.querySelectorAll("nav a").forEach(link => {
         if (link.hash === "#" + active) link.setAttribute("aria-current", "page");
@@ -267,8 +279,6 @@ function renderFindings() {
         card.append(element("strong", defect.name),
             element("span", defect.severity + " · " + categories[defect.category] + " · Line " + defect.lineNumber,
                 defect.severity.toLowerCase()));
-        const engine = engineName(report, defect);
-        if (engine) card.append(element("span", engine, "muted"));
         card.append(element("span", defect.description, "muted"));
         card.addEventListener("click", () => updateSelection(defect));
         box.append(card);
@@ -503,7 +513,13 @@ source.addEventListener("scroll", syncScroll);
 fileName.addEventListener("input", editorChanged);
 window.addEventListener("hashchange", navigate);
 byId("start-analysis").addEventListener("click", () => setTimeout(() => source.focus()));
-byId("load-sample").addEventListener("click", () => setEditor(sampleFileName, sampleSource));
+byId("load-sample").addEventListener("click", () => {
+    if (mode.checked) {
+        setEditor(sampleFileName, sampleSource);
+    } else {
+        setEditor("LogicSample.java", liveSample);
+    }
+});
 byId("clear-code").addEventListener("click", () => {
     setEditor("Main.java", "");
     source.focus();
