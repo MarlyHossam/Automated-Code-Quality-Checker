@@ -205,9 +205,9 @@ class JavaCompilerAnalyzerTests {
                         "Public Type and Filename Mismatch", DefectType.SYNTAX, 1, 8,
                         "class Main is public, should be declared in a file named Main.java"),
                 Arguments.of(17, "Main.java",
-                        "class Main { int m(String s) { return s.value; } }",
+                        "class Main { int m(Holder s) { return s.value; } } class Holder { private int value; }",
                         "Invalid Access", DefectType.LOGIC, 1, 40,
-                        "value has private access in java.lang.String"),
+                        "value has private access in Holder"),
                 Arguments.of(18, "Main.java",
                         "class Main { void m() { throw new java.io.IOException(); } }",
                         "Unhandled Checked Exception", DefectType.LOGIC, 1, 25,
@@ -259,12 +259,14 @@ class JavaCompilerAnalyzerTests {
     }
 
     @Test
-    void reportsOnlyParserErrorWhenSourceAlsoContainsAnUnresolvedVariable() {
+    void reportsMissingSemicolonAndRecoversUnresolvedVariable() {
         var defects = analyzer.analyze("Main.java", "class Main {\n    int n = 1\n    int m() { return missing; }\n}");
 
-        assertEquals(1, defects.size());
+        assertEquals(2, defects.size());
         assertTrue(matchesFinding(defects.getFirst(), "Missing Semicolon", DefectType.SYNTAX,
                 "Main.java", 2, 14, "';' expected"));
+        assertTrue(matchesFinding(defects.get(1), "Unresolved Variable", DefectType.VARIABLE_DATA,
+                "Main.java", 3, 22, "cannot find symbol\n  symbol:   variable missing\n  location: class Main"));
     }
 
     private static boolean matchesFinding(Defect defect, String name, DefectType category,
