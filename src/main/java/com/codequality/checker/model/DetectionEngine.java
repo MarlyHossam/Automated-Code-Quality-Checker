@@ -6,7 +6,7 @@ public enum DetectionEngine {
     CUSTOM_LOGIC("Custom Logic Engine", "Mahmoud",
             "Checks common logic mistakes in Java source."),
     PMD_CPD("PMD & CPD Engine", "Zyad",
-            "Flags maintainability issues and duplicated code using PMD and CPD.");
+            "Checks for unused local variables and method naming with PMD.");
 
     private final String name;
     private final String owner;

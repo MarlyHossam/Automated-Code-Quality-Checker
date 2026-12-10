@@ -2,6 +2,8 @@ package com.codequality.checker.analyzer.compiler;
 
 import com.codequality.checker.analyzer.CodeAnalyzer;
 import com.codequality.checker.analyzer.EngineAnalysisResult;
+import com.codequality.checker.analyzer.EngineAnalysisStatus;
+import com.codequality.checker.analyzer.MissingSemicolonRecovery;
 import com.codequality.checker.model.Defect;
 import com.codequality.checker.model.DetectionEngine;
 import com.sun.source.tree.CompilationUnitTree;
@@ -39,6 +41,10 @@ public class JavaCompilerAnalyzer implements CodeAnalyzer {
 
     @Override
     public EngineAnalysisResult analyzeWithStatus(String fileName, String sourceCode) {
+        return analyzeSource(fileName, sourceCode, null);
+    }
+
+    private EngineAnalysisResult analyzeSource(String fileName, String sourceCode, MissingSemicolonRecovery repair) {
         var source = new InMemoryJavaSource(fileName, sourceCode);
         var compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
@@ -66,7 +72,30 @@ public class JavaCompilerAnalyzer implements CodeAnalyzer {
             var errors = diagnostics.getDiagnostics().stream()
                     .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
                     .toList();
-            return buildResult(errors, fileName, hasSyntaxErrors, new CompilerDiagnosticLocationResolver(source, unit));
+            var result = buildResult(errors, fileName, hasSyntaxErrors, new CompilerDiagnosticLocationResolver(source, unit));
+            if (repair != null) {
+                if (hasSyntaxErrors || unit == null || unit.getLineMap() == null) {
+                    return EngineAnalysisResult.skipped("Syntax errors remain after semicolon recovery.");
+                }
+                var restored = result.defects().stream()
+                        .map(defect -> repair.restoreCompilerLocation(defect, unit.getLineMap())).toList();
+                return new EngineAnalysisResult(restored, result.status(), result.message());
+            }
+            if (hasSyntaxErrors && unit != null) {
+                var recovery = MissingSemicolonRecovery.fromDiagnostics(sourceCode, unit.getLineMap(), errors);
+                if (recovery.isPresent() && recovery.orElseThrow().source().length() <= 200_000) {
+                    var recovered = recovery.orElseThrow();
+                    var semantic = analyzeSource(fileName, recovered.source(), recovered);
+                    if (semantic.status() != EngineAnalysisStatus.SKIPPED) {
+                        var combined = new ArrayList<>(result.defects());
+                        combined.addAll(semantic.defects());
+                        String note = "Semantic analysis ran on a copy with missing semicolons restored.";
+                        return EngineAnalysisResult.partial(combined,
+                                semantic.message() == null ? note : note + " " + semantic.message());
+                    }
+                }
+            }
+            return result;
         } catch (IOException e) {
             throw new IllegalStateException("Failed to analyze Java source code.", e);
         }
