@@ -66,11 +66,10 @@ class CompilerActivationApiTests {
         } else {
             assertThat(compilerRun.path("message").asText()).contains(coverageNote);
         }
-        boolean missingSemicolon = expected.stream().anyMatch(finding -> finding.name().equals("Missing Semicolon"));
-        assertThat(runs.get(1).path("status").asText()).isEqualTo(missingSemicolon ? "PARTIAL" : "COMPLETED");
+        assertThat(runs.get(1).path("status").asText()).isEqualTo("COMPLETED");
         assertThat(runs.get(1).path("defectsFound").asLong(-1))
                 .isEqualTo(expected.stream().filter(finding -> "CUSTOM_LOGIC".equals(finding.engine())).count());
-        assertThat(runs.get(2).path("status").asText()).isEqualTo(missingSemicolon ? "PARTIAL" : "COMPLETED");
+        assertThat(runs.get(2).path("status").asText()).isEqualTo("SKIPPED");
 
         int penalty = expected.stream().mapToInt(finding -> switch (finding.severity()) {
             case "HIGH" -> 10;
@@ -81,7 +80,7 @@ class CompilerActivationApiTests {
         var score = report.path("qualityScore");
         assertThat(score.path("penalty").asInt(-1)).isEqualTo(penalty);
         assertThat(score.path("score").asInt(-1)).isEqualTo(100 - penalty);
-        assertThat(score.path("partialCoverage").asBoolean()).isEqualTo(status.equals("PARTIAL"));
+        assertThat(score.path("partialCoverage").asBoolean()).isTrue();
     }
 
     @Test
@@ -120,7 +119,7 @@ class CompilerActivationApiTests {
     }
 
     private static Stream<Arguments> analysisCases() {
-        String syntaxNote = "Semantic analysis ran on a copy with missing semicolons restored.";
+        String syntaxNote = "Semantic analysis was skipped because of syntax errors.";
         String missingVariable = "cannot find symbol\n  symbol:   variable missing\n  location: class Main";
         String typeMismatch = "incompatible types: java.lang.String cannot be converted to int";
         var constantCondition = new Finding("CUSTOM_LOGIC", "Constant condition", "LOGIC", "LOW", 2, 20,
@@ -135,12 +134,11 @@ class CompilerActivationApiTests {
                         List.of(compiler("Uninitialized Variable", "VARIABLE_DATA", 1, 38,
                                 "variable n might not have been initialized"))),
                 Arguments.of("incompatible types", "class Main { void m() { int n; n = \"x\"; } }", "COMPLETED", null,
-                        List.of(unusedLocal(29), compiler("Incompatible Types", "VARIABLE_DATA", 1, 36, typeMismatch))),
+                        List.of(compiler("Incompatible Types", "VARIABLE_DATA", 1, 36, typeMismatch))),
                 Arguments.of("missing return", "class Main { int m() {} }", "COMPLETED", null,
                         List.of(compiler("Missing Return Statement", "LOGIC", 1, 23, "missing return statement"))),
                 Arguments.of("unreachable statement", "class Main { void m() { return; int n = 1; } }", "COMPLETED", null,
-                        List.of(compiler("Compiler-Detected Unreachable Code", "LOGIC", 1, 37, "unreachable statement"),
-                                unusedLocal(37))),
+                        List.of(compiler("Compiler-Detected Unreachable Code", "LOGIC", 1, 37, "unreachable statement"))),
                 Arguments.of("multiple semantic errors", "class Main { int a = missing; int b = \"x\"; }", "COMPLETED", null,
                         List.of(compiler("Unresolved Variable", "VARIABLE_DATA", 1, 22, missingVariable),
                                 compiler("Incompatible Types", "VARIABLE_DATA", 1, 39, typeMismatch))),
@@ -151,8 +149,7 @@ class CompilerActivationApiTests {
                                         missingVariable.replace("missing", "absent")))),
                 Arguments.of("mixed syntax and semantic errors",
                         "class Main {\n    int n = 1\n    int m() { return missing; }\n}", "PARTIAL", syntaxNote,
-                        List.of(compiler("Missing Semicolon", "SYNTAX", 2, 14, "';' expected"),
-                                compiler("Unresolved Variable", "VARIABLE_DATA", 3, 22, missingVariable))),
+                        List.of(compiler("Missing Semicolon", "SYNTAX", 2, 14, "';' expected"))),
                 Arguments.of("unavailable dependency",
                         "import org.springframework.stereotype.Component;\n@Component class Main {}", "PARTIAL",
                         "files or libraries unavailable in single-file analysis",
@@ -168,11 +165,6 @@ class CompilerActivationApiTests {
                         List.of(constantCondition,
                                 compiler("Incompatible Types", "VARIABLE_DATA", 3, 13, typeMismatch)))
         );
-    }
-
-    private static Finding unusedLocal(int column) {
-        return new Finding("PMD_CPD", "Unused local variable", "VARIABLE_DATA", "LOW", 1, column,
-                "Avoid unused local variables such as 'n'.");
     }
 
     private static Finding compiler(String name, String category, int line, int column, String description) {

@@ -6,9 +6,9 @@ A university Software Quality Assurance project for reviewing Java source and re
 
 The Automated Code Quality Checker is a web-based tool that brings Java source submission, static analysis, and defect reporting into one workflow. It is designed to help developers identify issues during development and give reviewers a consistent record of each finding, its location, and the suggested corrective action.
 
-The application validates Java source submissions and reports engine coverage. Live analysis runs the Java Compiler Engine, the Custom Logic Engine, and the configured PMD rules. Submitted Java code is never executed.
+The application validates Java source submissions and reports engine coverage. The Java Compiler and Custom Logic engines are available in live analysis. PMD & CPD is registered and currently skipped. Submitted Java code is never executed.
 
-The Custom Logic Engine uses JavaParser to flag literal `if` conditions, including branches that can never run, and potential array indexing errors in incrementing `for` loops that use `index <= array.length` and access `array[index]`. It also flags division and remainder when an integral literal is used with an integer or long zero divisor. When the only parse errors are missing semicolons, it can retry on a temporary copy and report findings at their original locations. For other syntax errors, it reports partial coverage when JavaParser recovers usable source and skips logic analysis when no usable parse is available. The Java Compiler Engine reports syntax errors from the original source.
+The Custom Logic Engine uses JavaParser to flag literal `if` conditions, including branches that can never run, and potential array indexing errors in incrementing `for` loops that use `index <= array.length` and access `array[index]`. It also flags division and remainder when an integral literal is used with an integer or long zero divisor. These checks use local syntax and skip source that JavaParser cannot parse. Compiler errors such as unreachable statements after `return` and literal-false `while` or `for` loops belong to the Java Compiler Engine.
 
 ## Problem Statement
 
@@ -29,8 +29,8 @@ Manual code inspection requires reviewers to read source carefully, recognize re
 | Engine | Status | Scope |
 | --- | --- | --- |
 | Java Compiler Engine | Enabled | Java 21 syntax and compilation diagnostics with source locations and suggested solutions. |
-| Custom Logic Engine | Enabled | JavaParser checks for literal conditions, empty standalone `if` branches, a supported array-loop pattern, and integer division or remainder by zero. The zero check covers literal operands and a literal-zero integral local declared immediately before a direct return expression. |
-| PMD & CPD Engine | PMD rules enabled | Checks for unused local variables and method naming. CPD duplication analysis is pending. |
+| Custom Logic Engine | Enabled | JavaParser checks for literal conditions, a supported array-loop pattern, and literal integer division or remainder by zero. |
+| PMD & CPD Engine | Skipped | Reserved for maintainability and code duplication checks. |
 
 ### Java Compiler Engine
 
@@ -44,7 +44,7 @@ The engine parses one in-memory Java source file with javac and performs semanti
 
 Other compiler errors can appear as generic syntax or compilation findings. The engine uses javac source locations and recovers missing coordinates from valid offsets when possible, including end-of-file positions. When no line can be recovered, it retains the other findings and reports the omitted count.
 
-A compiler run reports partial coverage when the source has syntax errors, diagnostics have to be omitted, or unresolved packages or types may depend on unavailable project files or libraries. When the only syntax errors are missing semicolons, the compiler reports them from the original source and can recover semantic findings from a temporary copy. PMD and the logic engine can also retry on that copy. Recovered findings use the original source locations. Single-file analysis cannot always distinguish a missing dependency from a misspelled type. Restricted lookup limits dependency access, and the shared timeout limits response waiting. Javac may continue after cancellation is requested.
+A compiler run reports partial coverage when syntax errors prevent semantic analysis, diagnostics have to be omitted, or unresolved packages or types may depend on unavailable project files or libraries. Single-file analysis cannot always distinguish a missing dependency from a misspelled type. Restricted lookup limits dependency access, and the shared timeout limits response waiting. Javac may continue after cancellation is requested.
 
 ### Web application (completed foundation)
 
@@ -66,7 +66,7 @@ flowchart TD
     API --> Service["Analysis Service"]
     Service --> Compiler["Java Compiler Engine"]
     Service --> Logic["Custom Logic Engine"]
-    Service --> Pmd["PMD & CPD Engine"]
+    Service -.-> Pmd["PMD & CPD Engine"]
     Compiler --> Results["Unified defect results and engine status"]
     Logic --> Results
     Pmd -.-> Results
@@ -80,7 +80,7 @@ flowchart TD
     Status --> Dashboard
 ```
 
-Live reports include each engine's outcome and indicate incomplete coverage.
+Dashed connections show the currently skipped PMD & CPD path. Live reports include each engine's outcome and indicate incomplete coverage.
 
 ## Stack
 
@@ -206,7 +206,7 @@ Returns an array containing one entry per configured engine. The dashboard reque
 [
   {"id":"JAVA_COMPILER","name":"Java Compiler Engine","owner":"Marly","purpose":"Reports Java syntax and compilation diagnostics.","implemented":true},
   {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","owner":"Mahmoud","purpose":"Checks common logic mistakes in Java source.","implemented":true},
-  {"id":"PMD_CPD","name":"PMD & CPD Engine","owner":"Zyad","purpose":"Checks for unused local variables and method naming with PMD.","implemented":true}
+  {"id":"PMD_CPD","name":"PMD & CPD Engine","owner":"Zyad","purpose":"Flags maintainability issues and duplicated code using PMD and CPD.","implemented":false}
 ]
 ```
 
@@ -229,16 +229,16 @@ HTTP 200 returns a report with its ID, timestamp, filename, line count, findings
   "defects": [],
   "executionTimeMs": 30,
   "duplicatesRemoved": 0,
-  "qualityScore": {"score": 100, "grade": "A", "penalty": 0, "partialCoverage": false},
+  "qualityScore": {"score": 100, "grade": "A", "penalty": 0, "partialCoverage": true},
   "engineRuns": [
     {"id":"JAVA_COMPILER","name":"Java Compiler Engine","status":"COMPLETED","durationMs":12,"defectsFound":0,"message":null},
     {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","status":"COMPLETED","durationMs":8,"defectsFound":0,"message":null},
-    {"id":"PMD_CPD","name":"PMD & CPD Engine","status":"COMPLETED","durationMs":12,"defectsFound":0,"message":null}
+    {"id":"PMD_CPD","name":"PMD & CPD Engine","status":"SKIPPED","durationMs":0,"defectsFound":0,"message":"Not implemented yet."}
   ],
   "engines": [
     {"id":"JAVA_COMPILER","name":"Java Compiler Engine","owner":"Marly","purpose":"Reports Java syntax and compilation diagnostics.","implemented":true},
     {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","owner":"Mahmoud","purpose":"Checks common logic mistakes in Java source.","implemented":true},
-    {"id":"PMD_CPD","name":"PMD & CPD Engine","owner":"Zyad","purpose":"Checks for unused local variables and method naming with PMD.","implemented":true}
+    {"id":"PMD_CPD","name":"PMD & CPD Engine","owner":"Zyad","purpose":"Flags maintainability issues and duplicated code using PMD and CPD.","implemented":false}
   ]
 }
 ```

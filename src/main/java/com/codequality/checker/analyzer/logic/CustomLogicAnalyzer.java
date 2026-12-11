@@ -14,13 +14,9 @@ import com.github.javaparser.ast.expr.IntegerLiteralExpr;
 import com.github.javaparser.ast.expr.LongLiteralExpr;
 import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.UnaryExpr;
-import com.github.javaparser.ast.stmt.BlockStmt;
 import com.github.javaparser.ast.stmt.ForStmt;
 import com.github.javaparser.ast.stmt.IfStmt;
-import com.github.javaparser.ast.stmt.ReturnStmt;
 import com.codequality.checker.analyzer.CodeAnalyzer;
-import com.codequality.checker.analyzer.EngineAnalysisResult;
-import com.codequality.checker.analyzer.MissingSemicolonRecovery;
 import com.codequality.checker.model.Defect;
 import com.codequality.checker.model.DefectType;
 import com.codequality.checker.model.DetectionEngine;
@@ -44,40 +40,13 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
 
     @Override
     public List<Defect> analyze(String fileName, String sourceCode) {
-        return analyzeWithStatus(fileName, sourceCode).defects();
-    }
-
-    @Override
-    public EngineAnalysisResult analyzeWithStatus(String fileName, String sourceCode) {
         var configuration = new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21);
-        var parser = new JavaParser(configuration);
-        var parsed = parser.parse(sourceCode);
-        if (parsed.isSuccessful()) {
-            return EngineAnalysisResult.success(findDefects(fileName, parsed.getResult().orElseThrow()));
+        var parsed = new JavaParser(configuration).parse(sourceCode);
+        if (!parsed.isSuccessful() || parsed.getResult().isEmpty()) {
+            return List.of();
         }
 
-        var recovery = MissingSemicolonRecovery.tryRepair(sourceCode);
-        if (recovery.isPresent()) {
-            var repair = recovery.orElseThrow();
-            var repaired = parser.parse(repair.source());
-            if (repaired.isSuccessful()) {
-                var defects = findDefects(fileName, repaired.getResult().orElseThrow()).stream()
-                        .map(repair::restoreLocation)
-                        .toList();
-                return EngineAnalysisResult.partial(defects,
-                        "Logic checks ran on a copy with missing semicolons restored.");
-            }
-        }
-
-        var recovered = parsed.getResult().filter(unit -> unit.getParsed() == Node.Parsedness.PARSED);
-        if (recovered.isPresent()) {
-            return EngineAnalysisResult.partial(findDefects(fileName, recovered.orElseThrow()),
-                    "Logic checks covered the parts of the source that could be parsed.");
-        }
-        return EngineAnalysisResult.skipped("Logic checks could not run because the source could not be parsed.");
-    }
-
-    private static List<Defect> findDefects(String fileName, Node unit) {
+        var unit = parsed.getResult().orElseThrow();
         var defects = new ArrayList<Defect>();
 
         for (IfStmt statement : unit.findAll(IfStmt.class)) {
@@ -85,12 +54,6 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
                 defects.add(finding(fileName, statement.getCondition(), "Constant condition", Severity.LOW,
                         "This if condition is always " + literal.getValue() + ".",
                         "Use a condition that can vary, or keep only the branch that can run."));
-            } else if (statement.getThenStmt() instanceof BlockStmt block && block.isEmpty()
-                    && block.getAllContainedComments().isEmpty() && block.getComment().isEmpty()
-                    && statement.getElseStmt().isEmpty()) {
-                defects.add(finding(fileName, statement.getThenStmt(), "Empty conditional branch", Severity.LOW,
-                        "The if branch contains no statements.",
-                        "Add the intended statements or remove the empty conditional if the condition has no side effects."));
             }
         }
         for (ForStmt loop : unit.findAll(ForStmt.class)) {
@@ -99,32 +62,13 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
         for (BinaryExpr expression : unit.findAll(BinaryExpr.class)) {
             if ((expression.getOperator() == BinaryExpr.Operator.DIVIDE
                     || expression.getOperator() == BinaryExpr.Operator.REMAINDER)
-                    && isIntegralLiteral(expression.getLeft())
-                    && (isZeroLiteral(expression.getRight()) || hasZeroLocalDivisor(expression))) {
+                    && isIntegralLiteral(expression.getLeft()) && isZeroLiteral(expression.getRight())) {
                 defects.add(finding(fileName, expression.getRight(), "Division by zero", Severity.HIGH,
                         "This integer division or remainder uses a zero divisor.",
                         "Replace the divisor with a nonzero value."));
             }
         }
         return List.copyOf(defects);
-    }
-
-    private static boolean hasZeroLocalDivisor(BinaryExpr expression) {
-        if (!(unwrap(expression.getRight()) instanceof NameExpr divisor)
-                || !(expression.getParentNode().orElse(null) instanceof ReturnStmt statement)
-                || !(statement.getParentNode().orElse(null) instanceof BlockStmt block)) {
-            return false;
-        }
-        int index = block.getStatements().indexOf(statement);
-        if (index < 1 || !block.getStatement(index - 1).isExpressionStmt()) {
-            return false;
-        }
-        var previous = block.getStatement(index - 1).asExpressionStmt().getExpression();
-        return previous.isVariableDeclarationExpr() && previous.asVariableDeclarationExpr().getVariables().size() == 1
-                && previous.asVariableDeclarationExpr().getVariables().stream()
-                .anyMatch(variable -> variable.getNameAsString().equals(divisor.getNameAsString())
-                        && List.of("byte", "short", "char", "int", "long").contains(variable.getTypeAsString())
-                        && variable.getInitializer().filter(CustomLogicAnalyzer::isZeroLiteral).isPresent());
     }
 
     private static void checkArrayLoop(String fileName, ForStmt loop, List<Defect> defects) {
