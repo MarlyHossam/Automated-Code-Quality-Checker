@@ -1,21 +1,26 @@
 package com.codequality.checker.analyzer.logic;
 
+import static com.codequality.checker.analyzer.logic.LogicExpressions.integer;
+import static com.codequality.checker.analyzer.logic.LogicExpressions.integral;
+import static com.codequality.checker.analyzer.logic.LogicExpressions.sameName;
+import static com.codequality.checker.analyzer.logic.LogicExpressions.step;
+import static com.codequality.checker.analyzer.logic.LogicExpressions.truth;
+import static com.codequality.checker.analyzer.logic.LogicExpressions.unwrap;
+
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.expr.ArrayAccessExpr;
 import com.github.javaparser.ast.expr.BinaryExpr;
-import com.github.javaparser.ast.expr.BooleanLiteralExpr;
-import com.github.javaparser.ast.expr.CharLiteralExpr;
-import com.github.javaparser.ast.expr.EnclosedExpr;
+import com.github.javaparser.ast.expr.ConditionalExpr;
 import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.FieldAccessExpr;
-import com.github.javaparser.ast.expr.IntegerLiteralExpr;
-import com.github.javaparser.ast.expr.LongLiteralExpr;
 import com.github.javaparser.ast.expr.NameExpr;
-import com.github.javaparser.ast.expr.UnaryExpr;
+import com.github.javaparser.ast.stmt.DoStmt;
 import com.github.javaparser.ast.stmt.ForStmt;
 import com.github.javaparser.ast.stmt.IfStmt;
+import com.github.javaparser.ast.stmt.Statement;
+import com.github.javaparser.ast.stmt.WhileStmt;
 import com.codequality.checker.analyzer.CodeAnalyzer;
 import com.codequality.checker.analyzer.EngineAnalysisResult;
 import com.codequality.checker.model.Defect;
@@ -56,19 +61,44 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
         var defects = new ArrayList<Defect>();
 
         for (IfStmt statement : unit.findAll(IfStmt.class)) {
-            if (unwrap(statement.getCondition()) instanceof BooleanLiteralExpr literal) {
+            var value = truth(statement.getCondition());
+            if (value != null) {
                 defects.add(finding(fileName, statement.getCondition(), "Constant condition", Severity.LOW,
-                        "This if condition is always " + literal.getValue() + ".",
+                        "This if condition is always " + value + ".",
                         "Use a condition that can vary, or keep only the branch that can run."));
             }
         }
+        for (ConditionalExpr expression : unit.findAll(ConditionalExpr.class)) {
+            var value = truth(expression.getCondition());
+            if (value != null) {
+                defects.add(finding(fileName, value ? expression.getElseExpr() : expression.getThenExpr(),
+                        "Dead conditional branch", Severity.LOW,
+                        "This expression is never selected because the condition is always " + value + ".",
+                        "Keep the expression selected by the condition or correct the condition."));
+            }
+        }
         for (ForStmt loop : unit.findAll(ForStmt.class)) {
-            checkArrayLoop(fileName, loop, defects);
+            var condition = loop.getCompare().map(LogicExpressions::unwrap).orElse(null);
+            checkInfiniteLoop(fileName, loop, loop.getBody(), condition, defects);
+            if (condition != null && LogicLoops.movesAwayFromBound(loop, condition)) {
+                defects.add(incorrectLoopDirection(fileName, condition));
+            }
+            checkArrayLoop(fileName, loop, condition, defects);
+        }
+        for (WhileStmt loop : unit.findAll(WhileStmt.class)) {
+            checkInfiniteLoop(fileName, loop, loop.getBody(), loop.getCondition(), defects);
+            if (LogicLoops.movesAwayFromBound(loop)) {
+                defects.add(incorrectLoopDirection(fileName, loop.getCondition()));
+            }
+        }
+        for (DoStmt loop : unit.findAll(DoStmt.class)) {
+            checkInfiniteLoop(fileName, loop, loop.getBody(), loop.getCondition(), defects);
         }
         for (BinaryExpr expression : unit.findAll(BinaryExpr.class)) {
-            if ((expression.getOperator() == BinaryExpr.Operator.DIVIDE
-                    || expression.getOperator() == BinaryExpr.Operator.REMAINDER)
-                    && isIntegralLiteral(expression.getLeft()) && isZeroLiteral(expression.getRight())) {
+            if (expression.getOperator() != BinaryExpr.Operator.DIVIDE
+                    && expression.getOperator() != BinaryExpr.Operator.REMAINDER) continue;
+            var divisor = integer(expression.getRight());
+            if (divisor != null && divisor.longValue() == 0 && integral(expression.getLeft())) {
                 defects.add(finding(fileName, expression.getRight(), "Division by zero", Severity.HIGH,
                         "This integer division or remainder uses a zero divisor.",
                         "Replace the divisor with a nonzero value."));
@@ -77,8 +107,22 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
         return EngineAnalysisResult.success(defects);
     }
 
-    private static void checkArrayLoop(String fileName, ForStmt loop, List<Defect> defects) {
-        var condition = loop.getCompare().map(CustomLogicAnalyzer::unwrap).orElse(null);
+    private static Defect incorrectLoopDirection(String fileName, Expression condition) {
+        return finding(fileName, condition, "Incorrect loop direction", Severity.MEDIUM,
+                "The loop update moves the index away from the stopping bound.",
+                "Reverse the index update or correct the comparison.");
+    }
+
+    private static void checkInfiniteLoop(String fileName, Statement loop, Statement body, Expression condition,
+                                          List<Defect> defects) {
+        if ((condition == null || Boolean.TRUE.equals(truth(condition))) && !LogicLoops.hasExit(loop, body)) {
+            defects.add(finding(fileName, condition == null ? loop : condition, "Infinite loop", Severity.MEDIUM,
+                    "This loop has an always-true or omitted condition and no detected exit.",
+                    "Add a reachable exit or use a condition that becomes false."));
+        }
+    }
+
+    private static void checkArrayLoop(String fileName, ForStmt loop, Expression condition, List<Defect> defects) {
         if (!(condition instanceof BinaryExpr comparison)
                 || comparison.getOperator() != BinaryExpr.Operator.LESS_EQUALS
                 || !(unwrap(comparison.getLeft()) instanceof NameExpr index)
@@ -87,50 +131,16 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
             return;
         }
 
-        boolean incrementsIndex = loop.getUpdate().stream().anyMatch(update -> update instanceof UnaryExpr unary
-                && (unary.getOperator() == UnaryExpr.Operator.POSTFIX_INCREMENT
-                    || unary.getOperator() == UnaryExpr.Operator.PREFIX_INCREMENT)
-                && unwrap(unary.getExpression()).equals(index));
+        var array = unwrap(length.getScope());
+        boolean incrementsIndex = loop.getUpdate().stream().anyMatch(update -> step(update, index.getNameAsString()) > 0);
         if (incrementsIndex && loop.getBody().findFirst(ArrayAccessExpr.class,
-                access -> unwrap(access.getName()).equals(unwrap(length.getScope()))
-                        && unwrap(access.getIndex()).equals(index)).isPresent()) {
+                access -> unwrap(access.getName()).equals(array)
+                        && sameName(access.getIndex(), index.getNameAsString())
+                        && !LogicLoops.isGuarded(access, loop.getBody(), index, array)).isPresent()) {
             defects.add(finding(fileName, condition, "Potential array index out of bounds", Severity.MEDIUM,
                     "The loop can index the array at its length, which is past the last valid index.",
                     "Use < instead of <= to stop before the index reaches the array length."));
         }
-    }
-
-    private static boolean isIntegralLiteral(Expression expression) {
-        var operand = withoutNumericSign(expression);
-        return operand instanceof IntegerLiteralExpr || operand instanceof LongLiteralExpr
-                || operand instanceof CharLiteralExpr;
-    }
-
-    private static boolean isZeroLiteral(Expression expression) {
-        var operand = withoutNumericSign(expression);
-        if (operand instanceof IntegerLiteralExpr literal) {
-            return literal.getValue().replace("_", "").matches("(?:0[xXbB])?0+");
-        }
-        if (operand instanceof LongLiteralExpr literal) {
-            return literal.getValue().replace("_", "").matches("(?:0[xXbB])?0+[lL]");
-        }
-        return false;
-    }
-
-    private static Expression withoutNumericSign(Expression expression) {
-        expression = unwrap(expression);
-        while (expression instanceof UnaryExpr unary && (unary.getOperator() == UnaryExpr.Operator.PLUS
-                || unary.getOperator() == UnaryExpr.Operator.MINUS)) {
-            expression = unwrap(unary.getExpression());
-        }
-        return expression;
-    }
-
-    private static Expression unwrap(Expression expression) {
-        while (expression instanceof EnclosedExpr enclosed) {
-            expression = enclosed.getInner();
-        }
-        return expression;
     }
 
     private static Defect finding(String fileName, Node node, String name, Severity severity,
