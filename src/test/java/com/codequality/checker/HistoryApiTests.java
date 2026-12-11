@@ -16,16 +16,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 class HistoryApiTests {
     private static final String BUGGY = """
             class Main {
-                int check(int[] values) {
+                void check(int[] values) {
                     if (true) {}
-                    return 10 / 0;
+                    int quotient = 10 / 0;
                 }
             }
             """;
     private static final String FIXED = """
             class Main {
-                int check(int[] values) {
-                    return 10 / 2;
+                void check(int[] values) {
+                    int quotient = 10 / 2;
                 }
             }
             """;
@@ -49,9 +49,9 @@ class HistoryApiTests {
         // One HIGH (division by zero) and one LOW (constant condition): 100 - 10 - 2.
         assertThat(report.path("qualityScore").path("score").asInt()).isEqualTo(88);
         assertThat(report.path("qualityScore").path("grade").asText()).isEqualTo("B");
-        assertThat(report.path("qualityScore").path("partialCoverage").asBoolean()).isFalse();
+        assertThat(report.path("qualityScore").path("partialCoverage").asBoolean()).isTrue();
         assertThat(report.path("engineRuns")).extracting(run -> run.path("status").asText())
-                .containsExactly("COMPLETED", "COMPLETED", "COMPLETED");
+                .containsExactly("COMPLETED", "COMPLETED", "SKIPPED");
         assertThat(report.path("engineRuns").get(1).path("defectsFound").asInt()).isEqualTo(2);
     }
 

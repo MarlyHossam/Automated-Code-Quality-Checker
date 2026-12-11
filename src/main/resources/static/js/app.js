@@ -14,7 +14,7 @@ const categories = {
     SYNTAX: "Syntax", VARIABLE_DATA: "Variable & data", LOGIC: "Logic", MAINTAINABILITY: "Maintainability"
 };
 const liveSample = `public class LogicSample {
-    int checkOrder(int[] quantities) {
+    void checkOrder(int[] quantities) {
         if (false) {
             System.out.println("Checking order");
         }
@@ -23,19 +23,6 @@ const liveSample = `public class LogicSample {
         }
         int pricePerItem = 100 / 0;
         int remainingItems = 10 % 0;
-        return pricePerItem + remainingItems;
-    }
-
-    void Bad_Name() {
-        int unused = 5;
-    }
-}
-
-class TypeExamples {
-    int number = "five";
-
-    int readMissingValue() {
-        return missingValue;
     }
 }`;
 const runStatuses = {
