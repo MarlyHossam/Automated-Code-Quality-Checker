@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -60,17 +61,19 @@ public class AnalysisHistoryService {
     }
 
     public AnalysisComparison compare(UUID baseId, UUID targetId) {
-        AnalysisResponse base = find(baseId).report();
-        AnalysisResponse target = find(targetId).report();
+        HistoryEntry baseEntry = find(baseId);
+        HistoryEntry targetEntry = find(targetId);
+        AnalysisResponse base = baseEntry.report();
+        AnalysisResponse target = targetEntry.report();
 
         Map<String, Deque<Defect>> unmatchedBase = new HashMap<>();
         for (Defect defect : base.defects()) {
-            unmatchedBase.computeIfAbsent(fingerprint(defect), key -> new ArrayDeque<>()).add(defect);
+            unmatchedBase.computeIfAbsent(fingerprint(defect, baseEntry.sourceCode()), key -> new ArrayDeque<>()).add(defect);
         }
         var newDefects = new ArrayList<Defect>();
         int unchanged = 0;
         for (Defect defect : target.defects()) {
-            Deque<Defect> matches = unmatchedBase.get(fingerprint(defect));
+            Deque<Defect> matches = unmatchedBase.get(fingerprint(defect, targetEntry.sourceCode()));
             if (matches != null && !matches.isEmpty()) {
                 matches.removeFirst();
                 unchanged++;
@@ -81,7 +84,7 @@ public class AnalysisHistoryService {
         // Keep resolved findings in the base report's order.
         var resolved = new ArrayList<Defect>();
         for (Defect defect : base.defects()) {
-            Deque<Defect> remaining = unmatchedBase.get(fingerprint(defect));
+            Deque<Defect> remaining = unmatchedBase.get(fingerprint(defect, baseEntry.sourceCode()));
             if (remaining.contains(defect)) {
                 resolved.add(defect);
             }
@@ -106,8 +109,15 @@ public class AnalysisHistoryService {
                 List.copyOf(newDefects), List.copyOf(resolved), unchanged);
     }
 
-    /** Ignores line and column so a finding still matches after code above it moves. */
-    private static String fingerprint(Defect defect) {
+    /**
+     * Ignores line and column so a finding still matches after code above it moves. A CPD group is matched by its
+     * duplicated content instead, because its description lists the occurrence positions (see {@link CpdGroupIdentity}).
+     */
+    private static String fingerprint(Defect defect, String source) {
+        Optional<String> duplicateCode = CpdGroupIdentity.of(defect, source);
+        if (duplicateCode.isPresent()) {
+            return duplicateCode.get();
+        }
         return defect.engine() + "|" + defect.category() + "|"
                 + Objects.toString(defect.name(), "").trim().toLowerCase(Locale.ROOT) + "|"
                 + Objects.toString(defect.description(), "").trim();
