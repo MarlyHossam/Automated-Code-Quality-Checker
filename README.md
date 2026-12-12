@@ -46,6 +46,18 @@ Other compiler errors can appear as generic syntax or compilation findings. The 
 
 A compiler run reports partial coverage when syntax errors prevent semantic analysis, diagnostics have to be omitted, or unresolved packages or types may depend on unavailable project files or libraries. Single-file analysis cannot always distinguish a missing dependency from a misspelled type. Restricted lookup limits dependency access, and the shared timeout limits response waiting. Javac may continue after cancellation is requested.
 
+#### MR1 — Unsafe Type Conversion
+
+After a file passes javac without errors, the compiler checks explicit primitive numeric casts for proven range loss and fractional truncation. For example, `(byte) 300` produces 44 and `(int) 3.75` produces 3. Exact casts such as `(byte) 100` and `(int) 3.0` produce no finding. An unknown operand also produces no finding. An illegal assignment such as `byte b = 300;` keeps the existing **Incompatible Types** diagnostic.
+
+`UnsafeTypeConversionScanner` walks the attributed javac tree once. It tracks known local values by declaration, applies assignment conversions, and updates or forgets values after writes. `JavacNumericEvaluator` maps literals, constants, primitive types and operators to the parser-independent `analyzer.numeric` package. This supports parentheses, unary and binary arithmetic, bitwise operations, shifts and nested casts with Java 21 promotion and overflow behavior.
+
+Each finding is `VARIABLE_DATA`, provisionally `HIGH`, at the opening parenthesis of the cast. The service attributes it to `JAVA_COMPILER`. Distinct casts can share a line. Each retained HIGH finding costs 10 points. The analyzer, report, history, JSON and PDF use the existing finding format.
+
+Mutable fields, method results and uncertain control flow can leave values unknown. The scanner conservatively forgets local facts across branches and suppresses mutable tracking in loops and other complex regions. It skips direct non-finite operands, reference casts, implicit narrowing and general floating-point precision changes. A depth limit or an unrecoverable finding location can lead to partial coverage.
+
+The MR1 branch passed 570 permanent tests on Java 21, including 78 numeric tests and 115 compiler conversion tests. Separate Java fixtures, live API checks and headless Chrome verification are detailed in the [MR1 handover](docs/MR1-handover.md). These checks cover the agreed scope. The original assignment specification was unavailable.
+
 ### Web application (completed foundation)
 
 | Feature | Current functionality |
