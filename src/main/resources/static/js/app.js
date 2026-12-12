@@ -273,7 +273,7 @@ function describe(defect) {
 function renderFindings() {
     const box = byId("findings");
     const report = activeReport();
-    const current = report && report.sourceCode === source.value && report.fileName === fileName.value.trim();
+    const current = report && report.sourceCode === source.value && report.fileName === fileName.value;
     byId("open-report").hidden = !report;
     box.replaceChildren();
     if (pending) {
@@ -398,7 +398,8 @@ function cancelPending() {
 }
 
 async function runAnalysis() {
-    const name = fileName.value.trim();
+    // Submit the name exactly as entered or uploaded: leading and trailing spaces are part of a valid name.
+    const name = fileName.value;
     const text = source.value;
     if (mode.checked) {
         if (!matchesSample()) {
