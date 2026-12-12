@@ -9,6 +9,7 @@ import com.codequality.checker.model.DefectType;
 import com.codequality.checker.model.Severity;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -17,17 +18,28 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
  * Keeps the most recent analyses in memory, newest first. History is lost when the server stops.
+ *
+ * <p>Newest means the latest {@code analyzedAt}, the time the analysis started, not the time it was saved:
+ * concurrent analyses of different sizes finish out of order. Entries with the same {@code analyzedAt} are ordered
+ * by a sequence number taken when they are saved, most recently saved first, so the order is always total and
+ * deterministic. When the history is full, the oldest analysis is removed.
  */
 @Service
 public class AnalysisHistoryService {
+    private static final Comparator<Stored> NEWEST_FIRST = Comparator
+            .comparing((Stored stored) -> stored.entry().report().analyzedAt(), Comparator.reverseOrder())
+            .thenComparing(Stored::sequence, Comparator.reverseOrder());
+
     private final int capacity;
-    private final Deque<HistoryEntry> entries = new ArrayDeque<>();
+    private final TreeSet<Stored> entries = new TreeSet<>(NEWEST_FIRST);
+    private long nextSequence;
 
     public AnalysisHistoryService(@Value("${checker.history.capacity:50}") int capacity) {
         if (capacity < 1) {
@@ -37,18 +49,18 @@ public class AnalysisHistoryService {
     }
 
     public synchronized void save(AnalysisResponse report, String sourceCode) {
-        entries.addFirst(new HistoryEntry(report, sourceCode));
+        entries.add(new Stored(new HistoryEntry(report, sourceCode), nextSequence++));
         while (entries.size() > capacity) {
-            entries.removeLast();
+            entries.pollLast();
         }
     }
 
     public synchronized List<HistorySummary> list() {
-        return entries.stream().map(entry -> HistorySummary.of(entry.report())).toList();
+        return entries.stream().map(stored -> HistorySummary.of(stored.entry().report())).toList();
     }
 
     public synchronized HistoryEntry find(UUID id) {
-        return entries.stream().filter(entry -> entry.report().id().equals(id)).findFirst()
+        return entries.stream().map(Stored::entry).filter(entry -> entry.report().id().equals(id)).findFirst()
                 .orElseThrow(() -> new AnalysisNotFoundException(id));
     }
 
@@ -121,5 +133,9 @@ public class AnalysisHistoryService {
         return defect.engine() + "|" + defect.category() + "|"
                 + Objects.toString(defect.name(), "").trim().toLowerCase(Locale.ROOT) + "|"
                 + Objects.toString(defect.description(), "").trim();
+    }
+
+    /** A saved entry with the sequence number that breaks ties between equal analysis times. */
+    private record Stored(HistoryEntry entry, long sequence) {
     }
 }
