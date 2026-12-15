@@ -75,6 +75,9 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
                     "Excessive method parameters", DefectType.MAINTAINABILITY, Severity.MEDIUM,
                     "Group related values into cohesive objects, simplify responsibilities, "
                             + "or redesign the method interface to reduce the number of parameters.")),
+            Map.entry(OrdinaryCommentRule.NAME, new FindingDetails(
+                    "Insufficient comment", DefectType.MAINTAINABILITY, Severity.LOW,
+                    "Explain the purpose of the comment or remove it.")),
             Map.entry("MissingDocumentation", new FindingDetails(
                     "Missing documentation", DefectType.MAINTAINABILITY, Severity.LOW,
                     "Add Javadoc describing the declaration's purpose and document each formal parameter "
@@ -172,6 +175,7 @@ public class PmdCpdAnalyzer implements CodeAnalyzer {
         try (var analysis = PmdAnalysis.create(configuration)) {
             analysis.addRuleSet(analysis.newRuleSetLoader().loadFromResource(JAVA_RULESET));
             analysis.addRuleSet(RuleSet.forSingleRule(new EmptyConditionalBranchRule()));
+            analysis.addRuleSet(RuleSet.forSingleRule(new OrdinaryCommentRule()));
 
             if (!analysis.files().addFile(TextFile.forCharSeq(sourceCode, SUBMISSION, JAVA_21))) {
                 throw new PmdAnalysisException("PMD could not register the Java source.");
