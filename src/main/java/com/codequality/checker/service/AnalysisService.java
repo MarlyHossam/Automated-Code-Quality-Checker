@@ -123,7 +123,7 @@ public class AnalysisService implements DisposableBean {
                 runs.put(engine, new EngineRun(engine, engine.displayName(), EngineRun.Status.TIMED_OUT,
                         engineTimeout.toMillis(), 0, "Stopped after " + engineTimeout.toMillis() + " ms."));
             } catch (ExecutionException exception) {
-                log.error("Engine {} failed for {}", engine, request.fileName(), exception.getCause());
+                log.error("Engine {} failed for {}", engine, request.fileName(), SourceSafeFailure.of(exception.getCause()));
                 runs.put(engine, new EngineRun(engine, engine.displayName(), EngineRun.Status.FAILED,
                         elapsedMillis(started), 0, EXCEPTION_MESSAGE));
             } catch (InterruptedException exception) {
@@ -174,7 +174,7 @@ public class AnalysisService implements DisposableBean {
         try {
             reported = analyzer.analyzeWithStatus(request.fileName(), request.sourceCode());
         } catch (Exception | LinkageError | StackOverflowError exception) {
-            log.error("Engine {} failed for {}", engine, request.fileName(), exception);
+            log.error("Engine {} failed for {}", engine, request.fileName(), SourceSafeFailure.of(exception));
             return EngineOutcome.failed(elapsedMillis(started), EXCEPTION_MESSAGE);
         }
         if (reported == null) {

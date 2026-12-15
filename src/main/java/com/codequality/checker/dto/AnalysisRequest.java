@@ -12,4 +12,10 @@ public record AnalysisRequest(
         @NotBlank(message = "Enter Java source code.")
         @Size(max = 200000, message = "Source code must be at most 200,000 characters.")
         String sourceCode) {
+
+    /** Never includes the source: Spring logs request bodies with this at DEBUG and TRACE. */
+    @Override
+    public String toString() {
+        return "AnalysisRequest[fileName=" + fileName + ", sourceCode=" + SourceText.describe(sourceCode) + "]";
+    }
 }

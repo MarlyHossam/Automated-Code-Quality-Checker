@@ -12,15 +12,17 @@ import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
-import com.lowagie.text.FontFactory;
 import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.Phrase;
+import com.lowagie.text.pdf.BaseFont;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -39,13 +41,20 @@ public class ReportPdfService {
             Severity.MEDIUM, new Color(0x9A, 0x5B, 0x00),
             Severity.LOW, new Color(0x1F, 0x5F, 0xBF));
 
-    private final Font title = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 18);
-    private final Font heading = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 13);
-    private final Font body = FontFactory.getFont(FontFactory.HELVETICA, 9.5f);
-    private final Font bold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f);
-    private final Font muted = FontFactory.getFont(FontFactory.HELVETICA, 9, Font.NORMAL, new Color(0x55, 0x60, 0x70));
-    private final Font tableHeader = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, Color.WHITE);
-    private final Font score = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 28);
+    /**
+     * Liberation Sans, bundled with OpenPDF, embedded with Identity-H encoding so accented Latin, Greek, Cyrillic and
+     * common symbols are kept. The standard Helvetica font only covers WinAnsi and drops everything else.
+     */
+    private static final String UNICODE_FONT = "font-fallback/LiberationSans-Regular.ttf";
+    private static final BaseFont BASE_FONT = loadUnicodeFont();
+
+    private final Font title = font(18, Font.BOLD, null);
+    private final Font heading = font(13, Font.BOLD, null);
+    private final Font body = font(9.5f, Font.NORMAL, null);
+    private final Font bold = font(9.5f, Font.BOLD, null);
+    private final Font muted = font(9, Font.NORMAL, new Color(0x55, 0x60, 0x70));
+    private final Font tableHeader = font(9.5f, Font.BOLD, Color.WHITE);
+    private final Font score = font(28, Font.BOLD, null);
 
     public byte[] render(AnalysisResponse report) {
         var output = new ByteArrayOutputStream();
@@ -99,7 +108,7 @@ public class ReportPdfService {
         counts.addCell(cell(String.valueOf(report.totalDefects()), bold));
         for (Severity severity : Severity.values()) {
             counts.addCell(cell(String.valueOf(report.severityCounts().getOrDefault(severity, 0)),
-                    FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, SEVERITY_COLORS.get(severity))));
+                    font(9.5f, Font.BOLD, SEVERITY_COLORS.get(severity))));
         }
         counts.addCell(cell(String.valueOf(report.duplicatesRemoved()), body));
         document.add(counts);
@@ -153,7 +162,7 @@ public class ReportPdfService {
             String position = defect.lineNumber() + (defect.columnNumber() == null ? "" : ":" + defect.columnNumber());
             defects.addCell(shaded(cell(position, body), background));
             defects.addCell(shaded(cell(defect.severity().name(),
-                    FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, SEVERITY_COLORS.get(defect.severity()))),
+                    font(9.5f, Font.BOLD, SEVERITY_COLORS.get(defect.severity()))),
                     background));
             defects.addCell(shaded(cell(categoryName(defect.category()), body), background));
             defects.addCell(shaded(cell(engineName(defect.engine()), body), background));
@@ -164,6 +173,22 @@ public class ReportPdfService {
             defects.addCell(shaded(new PdfPCell(detail), background));
         }
         document.add(defects);
+    }
+
+    private static Font font(float size, int style, Color color) {
+        return new Font(BASE_FONT, size, style, color);
+    }
+
+    private static BaseFont loadUnicodeFont() {
+        try (InputStream stream = BaseFont.class.getClassLoader().getResourceAsStream(UNICODE_FONT)) {
+            if (stream == null) {
+                throw new IllegalStateException("The PDF font " + UNICODE_FONT + " is missing from the classpath");
+            }
+            return BaseFont.createFont(UNICODE_FONT, BaseFont.IDENTITY_H, BaseFont.EMBEDDED, true,
+                    stream.readAllBytes(), null);
+        } catch (IOException | DocumentException exception) {
+            throw new IllegalStateException("Could not load the PDF font " + UNICODE_FONT, exception);
+        }
     }
 
     private Paragraph sectionHeading(String text) {
