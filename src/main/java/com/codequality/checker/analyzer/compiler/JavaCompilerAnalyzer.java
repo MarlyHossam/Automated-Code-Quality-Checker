@@ -6,6 +6,7 @@ import com.codequality.checker.model.Defect;
 import com.codequality.checker.model.DetectionEngine;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.util.JavacTask;
+import com.sun.source.util.Trees;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -66,6 +67,9 @@ public class JavaCompilerAnalyzer implements CodeAnalyzer {
             var errors = diagnostics.getDiagnostics().stream()
                     .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
                     .toList();
+            if (errors.isEmpty() && unit != null) {
+                return new UnsafeTypeConversionScanner(Trees.instance(task), fileName, sourceCode.length()).analyze(unit);
+            }
             return buildResult(errors, fileName, hasSyntaxErrors, new CompilerDiagnosticLocationResolver(source, unit));
         } catch (IOException e) {
             throw new IllegalStateException("Failed to analyze Java source code.", e);
