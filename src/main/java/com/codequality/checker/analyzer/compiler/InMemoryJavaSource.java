@@ -5,7 +5,6 @@ import javax.tools.SimpleJavaFileObject;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 final class InMemoryJavaSource extends SimpleJavaFileObject {
