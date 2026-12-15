@@ -2,6 +2,7 @@ package com.codequality.checker;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -31,7 +32,7 @@ class AnalysisApplicationTests {
     @Test
     void returnsCountsAndCoverageForAValidRequest() {
         var response = post("""
-                {"fileName":"Main.java","sourceCode":"public class Main {}"}
+                {"fileName":"Main.java","sourceCode":"/** Application entry type. */ public class Main {}"}
                 """);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         var body = response.getBody();
@@ -48,6 +49,11 @@ class AnalysisApplicationTests {
             assertThat(body.path("categoryCounts").path(category.name()).asInt(-1)).isZero();
         }
         assertThat(body.path("engines")).isEqualTo(client.getForObject("/api/engines", JsonNode.class));
+        assertThat(body.path("qualityScore").path("score").asInt(-1)).isEqualTo(100);
+        assertThat(body.path("qualityScore").path("partialCoverage").isBoolean()).isTrue();
+        assertThat(body.path("qualityScore").path("partialCoverage").asBoolean()).isFalse();
+        assertThat(body.path("engineRuns")).extracting(run -> run.path("status").asText())
+                .containsExactly("COMPLETED", "COMPLETED", "COMPLETED");
     }
 
     @Test
@@ -65,9 +71,9 @@ class AnalysisApplicationTests {
             assertThat(engine.path("name").asText()).isNotBlank();
             assertThat(engine.path("purpose").asText()).isNotBlank();
             assertThat(engine.path("implemented").isBoolean()).isTrue();
-            assertThat(engine.path("implemented").asBoolean())
-                    .isEqualTo(!engine.path("id").asText().equals("PMD_CPD"));
         });
+        assertThat(engines).extracting(engine -> engine.path("implemented").asBoolean())
+                .containsExactly(true, true, true);
     }
 
     @Test
@@ -92,9 +98,11 @@ class AnalysisApplicationTests {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         var report = response.getBody();
-        assertThat(report.path("totalDefects").asInt()).isEqualTo(4);
-        assertThat(report.path("categoryCounts").path("LOGIC").asInt()).isEqualTo(4);
-        var findings = report.path("defects");
+        assertThat(report.path("totalDefects").asInt()).isEqualTo(9);
+        assertThat(report.path("categoryCounts").path("LOGIC").asInt()).isEqualTo(5);
+        var findings = StreamSupport.stream(report.path("defects").spliterator(), false)
+                .filter(finding -> finding.path("engine").asText().equals("CUSTOM_LOGIC"))
+                .toList();
         assertThat(findings).extracting(finding -> finding.path("name").asText())
                 .containsExactly("Constant condition", "Potential array index out of bounds",
                         "Division by zero", "Division by zero");
@@ -126,12 +134,22 @@ class AnalysisApplicationTests {
     }
 
     @Test
-    void skipsCustomLogicChecksWhenSourceCannotBeParsed() {
+    void reportsCustomLogicFailureWhenSourceCannotBeParsed() {
         var response = post(Map.of("fileName", "Main.java", "sourceCode", "class Main {"));
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody().path("totalDefects").asInt(-1)).isEqualTo(1);
-        assertThat(response.getBody().path("defects")).singleElement()
+        var report = response.getBody();
+        assertThat(report.path("totalDefects").asInt(-1)).isEqualTo(1);
+        assertThat(report.path("defects")).singleElement()
                 .satisfies(finding -> assertThat(finding.path("engine").asText()).isEqualTo("JAVA_COMPILER"));
+        assertThat(report.path("engineRuns")).filteredOn(run -> run.path("id").asText().equals("CUSTOM_LOGIC"))
+                .singleElement().satisfies(run -> {
+                    assertThat(run.path("status").asText()).isEqualTo("FAILED");
+                    assertThat(run.path("defectsFound").asInt(-1)).isZero();
+                    assertThat(run.path("message").asText())
+                            .isEqualTo("The source could not be parsed, so logic checks were not run.");
+                });
+        assertThat(report.path("qualityScore").path("score").asInt(-1)).isEqualTo(90);
+        assertThat(report.path("qualityScore").path("partialCoverage").asBoolean()).isTrue();
     }
 
     @ParameterizedTest
