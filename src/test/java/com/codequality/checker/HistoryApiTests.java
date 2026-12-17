@@ -77,6 +77,26 @@ class HistoryApiTests {
     }
 
     @Test
+    void preservesProvisionalCoverageAndExplicitNullsAcrossHistory() {
+        String before = analyze(BUGGY).path("id").asText();
+        JsonNode report = analyze(BUGGY.replace(" / 0;", " / 0"));
+        String id = report.path("id").asText();
+        var quality = report.path("qualityScore");
+        assertThat(quality.path("score").asInt(-1)).isEqualTo(90);
+        assertThat(quality.path("grade").isNull()).isTrue();
+        assertThat(quality.path("partialCoverage").asBoolean()).isTrue();
+        JsonNode list = client.getForObject("/api/history", JsonNode.class);
+        assertThat(list.get(0).path("partialCoverage").asBoolean()).isTrue();
+        assertThat(list.get(0).path("grade").isNull()).isTrue();
+        assertThat(list.get(1).path("partialCoverage").asBoolean(true)).isFalse();
+        assertThat(client.getForObject("/api/history/" + id, JsonNode.class).path("report")).isEqualTo(report);
+        JsonNode comparison = client.getForObject("/api/history/compare?baseId=" + before + "&targetId=" + id,
+                JsonNode.class);
+        assertThat(comparison.path("target")).isEqualTo(list.get(0));
+        assertThat(comparison.path("scoreChange").isNull()).isTrue();
+    }
+
+    @Test
     void comparesTwoAnalyses() {
         String before = analyze(BUGGY).path("id").asText();
         String after = analyze(FIXED).path("id").asText();

@@ -10,7 +10,10 @@ import java.util.Map;
  * Differences from a base analysis to a target analysis. Changes are target minus base.
  * Findings match when engine, category, name and description are equal, so moved lines still match.
  *
- * @param scoreChange null when either analysis has no score
+ * With incomplete coverage, newDefects and resolvedDefects describe findings observed only in the
+ * target or base respectively. They cannot establish that a defect was introduced or fixed.
+ *
+ * @param scoreChange null when either score is unavailable or provisional
  */
 public record AnalysisComparison(HistorySummary base, HistorySummary target, Integer scoreChange,
                                  int totalDefectsChange, Map<Severity, Integer> severityChanges,

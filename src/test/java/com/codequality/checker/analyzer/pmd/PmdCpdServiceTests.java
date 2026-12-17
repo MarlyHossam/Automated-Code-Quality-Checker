@@ -229,7 +229,7 @@ class PmdCpdServiceTests {
             assertThat(changes.path("newDefects")).isEmpty();
             assertThat(changes.path("resolvedDefects")).extracting(defect -> defect.path("description").asText())
                     .containsExactly(LONGER);
-            assertThat(changes.path("scoreChange").asInt()).isEqualTo(5);
+            assertThat(changes.path("scoreChange").isNull()).isTrue(); // Only PMD & CPD ran.
         } finally {
             service.destroy();
         }

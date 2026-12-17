@@ -41,7 +41,10 @@ const matchesSample = () => fileName.value === sampleFileName && source.value ==
 const hasCoverage = report => report?.origin === "demo" || (report?.engineRuns
     ? report.engineRuns.some(produced)
     : Boolean(report?.engines.some(engine => engine.implemented)));
-const scoreText = quality => quality?.score == null ? "—" : quality.score + " · " + quality.grade;
+function scoreText(score, grade, partialCoverage) {
+    if (score == null) return "Unavailable";
+    return score + " · " + (partialCoverage || !grade ? "Provisional" : grade);
+}
 const gradeClass = grade => ({ A: "success", B: "success", C: "medium", D: "medium", F: "high" })[grade] ?? "";
 const formatTime = iso => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 const signed = value => (value > 0 ? "+" : "") + value;
@@ -161,15 +164,18 @@ function updateSelection(defect) {
 }
 
 function stats(id, report) {
+    const quality = report?.qualityScore;
+    const available = hasCoverage(report);
     const entries = [
-        ["Quality score", scoreText(report?.qualityScore), gradeClass(report?.qualityScore?.grade)],
-        ["Total defects", report?.totalDefects],
+        ["Quality score", report ? scoreText(quality.score, quality.grade, quality.partialCoverage) : "—",
+            quality?.partialCoverage ? "medium" : gradeClass(quality?.grade)],
+        ["Total defects", available ? report.totalDefects : "—"],
         ...severities.map(severity => [
-            severity[0] + severity.slice(1).toLowerCase(), report?.severityCounts[severity], severity.toLowerCase()
+            severity[0] + severity.slice(1).toLowerCase(), available ? report.severityCounts[severity] : "—", severity.toLowerCase()
         ])];
     byId(id).replaceChildren(...entries.map(([label, count, style]) => {
         const card = element("div", undefined, "stat");
-        card.append(element("span", label), element("strong", hasCoverage(report) ? count : "—", style));
+        card.append(element("span", label), element("strong", count, style));
         return card;
     }));
 }
@@ -217,15 +223,15 @@ function coverage(report) {
     const incomplete = names("PARTIAL");
     const failure = (failed.length ? " Did not finish: " + failed.join(", ") + "." : "") +
         (incomplete.length ? " Incomplete results: " + incomplete.join(", ") + "." : "");
-    if (!hasCoverage(report)) {
-        return skipped.length === runs.length
-            ? "All detection engines are pending implementation. Defect status is undetermined."
-            : "No detection engine completed. Defect status is undetermined." + failure;
+    const details = (skipped.length ? " Skipped: " + skipped.join(", ") + "." : "") + failure;
+    if (report.qualityScore.score == null) {
+        return "Quality score unavailable. No engine returned usable results." + details;
     }
-    if (failed.length || skipped.length || incomplete.length) {
-        return "Partial coverage." + (skipped.length ? " Pending engines: " + skipped.join(", ") + "." : "") + failure;
+    if (report.qualityScore.partialCoverage) {
+        return "Partial coverage. The score is provisional because some checks did not finish. " +
+            "Additional defects may exist. A letter grade requires complete coverage." + details;
     }
-    return "All detection engines ran.";
+    return "All detection engines completed their checks.";
 }
 
 function renderEngineRuns(report) {
@@ -259,7 +265,10 @@ function engineName(report, defect) {
 }
 
 function emptyFindings(report) {
-    return hasCoverage(report) ? "The report contains no findings." : "No live detection was performed.";
+    if (report.qualityScore.score == null) return "Code quality could not be assessed.";
+    return report.qualityScore.partialCoverage
+        ? "The completed checks found no defects. Other checks were unavailable."
+        : "No defects were detected.";
 }
 
 function describe(defect) {
@@ -346,7 +355,7 @@ function renderReports() {
         report.fileName,
         report.analyzedAt ? formatTime(report.analyzedAt) : "",
         report.origin === "live" ? report.executionTimeMs + " ms" : "",
-        hasCoverage(report) ? report.totalDefects + " findings" : "No engines ran",
+        hasCoverage(report) ? report.totalDefects + " findings" : "No usable results",
         report.duplicatesRemoved ? report.duplicatesRemoved + " duplicates removed" : ""
     ].filter(Boolean).join(" · ") : "";
     if (report) {
@@ -434,7 +443,8 @@ async function runAnalysis() {
         if (pending !== request) return;
         reports.live = { ...result, origin: "live", sourceCode: text };
         renderEngines(result.engines, result.engineRuns);
-        setStatus(coverage(reports.live), hasCoverage(reports.live) ? "success" : "");
+        setStatus(coverage(reports.live), result.qualityScore.score == null ? "error" :
+            result.qualityScore.partialCoverage ? "medium" : "success");
     } catch (error) {
         if (!request.signal.aborted) {
             setStatus(error instanceof TypeError ? "Could not reach the server. Check that Spring Boot is running." : error.message, "error");
@@ -476,7 +486,7 @@ async function downloadPdf(id, javaFileName, statusId) {
 
 function historyLabel(entry) {
     return formatTime(entry.analyzedAt) + " · " + entry.fileName + " · score " +
-        (entry.qualityScore == null ? "—" : entry.qualityScore);
+        scoreText(entry.qualityScore, entry.grade, entry.partialCoverage);
 }
 
 async function loadHistory() {
@@ -506,8 +516,10 @@ function renderHistory() {
         actions.append(open, pdf);
         const counts = severities.map(level => entry.severityCounts[level]).join(" · ");
         row.append(element("td", formatTime(entry.analyzedAt)), element("td", entry.fileName),
-            element("td", entry.qualityScore == null ? "—" : entry.qualityScore + " · " + entry.grade, gradeClass(entry.grade)),
-            element("td", entry.totalDefects), element("td", counts), actions);
+            element("td", scoreText(entry.qualityScore, entry.grade, entry.partialCoverage),
+                entry.partialCoverage ? "medium" : gradeClass(entry.grade)),
+            element("td", entry.qualityScore == null ? "—" : entry.totalDefects),
+            element("td", entry.qualityScore == null ? "—" : counts), actions);
         rows.append(row);
     });
     byId("history-rows").replaceChildren(rows);
@@ -548,7 +560,7 @@ async function openHistoryEntry(id) {
     }
 }
 
-function defectList(title, defects, emptyMessage) {
+function defectList(title, defects, emptyMessage, neutral) {
     const section = element("div");
     section.append(element("h3", title));
     if (!defects.length) {
@@ -560,7 +572,7 @@ function defectList(title, defects, emptyMessage) {
         const item = element("li");
         item.append(element("strong", defect.name), element("span",
             defect.severity + " · " + categories[defect.category] + " · Line " + defect.lineNumber,
-            defect.severity.toLowerCase()));
+            neutral ? "" : defect.severity.toLowerCase()));
         list.append(item);
     });
     section.append(list);
@@ -568,28 +580,41 @@ function defectList(title, defects, emptyMessage) {
 }
 
 function renderComparison(comparison) {
+    const { base, target } = comparison;
+    const output = byId("comparison");
+    if (base.qualityScore == null || target.qualityScore == null) {
+        output.replaceChildren(element("p", "Comparison unavailable. At least one analysis returned no usable results.", "medium"));
+        return;
+    }
+    const partial = base.partialCoverage || target.partialCoverage;
+    const later = partial ? "Detected only in the later analysis" : "New defects";
+    const earlier = partial ? "Detected only in the earlier analysis" : "Resolved defects";
     const card = (label, value, style) => {
         const stat = element("div", undefined, "stat");
-        stat.append(element("span", label), element("strong", value, style));
+        stat.append(element("span", label), element("strong", value, partial ? "" : style));
         return stat;
     };
     const change = (value, betterWhenLower) => value === 0 ? "" :
         (value < 0) === betterWhenLower ? "success" : "high";
     const statCards = element("div", undefined, "stats");
     statCards.append(
-        card("Score change", comparison.scoreChange == null ? "—" : signed(comparison.scoreChange),
+        card("Score change", partial || comparison.scoreChange == null ? "Unavailable" : signed(comparison.scoreChange),
             comparison.scoreChange == null ? "" : change(comparison.scoreChange, false)),
-        card("Defect change", signed(comparison.totalDefectsChange), change(comparison.totalDefectsChange, true)),
-        card("New defects", comparison.newDefects.length, comparison.newDefects.length ? "high" : ""),
-        card("Resolved defects", comparison.resolvedDefects.length, comparison.resolvedDefects.length ? "success" : ""),
-        card("Unchanged", comparison.unchangedDefects));
+        card(partial ? "Change in detected findings" : "Defect change", signed(comparison.totalDefectsChange), change(comparison.totalDefectsChange, true)),
+        card(later, comparison.newDefects.length, comparison.newDefects.length ? "high" : ""),
+        card(earlier, comparison.resolvedDefects.length, comparison.resolvedDefects.length ? "success" : ""),
+        card(partial ? "Detected in both analyses" : "Unchanged", comparison.unchangedDefects));
     const severityText = severities.map(level => level + " " + signed(comparison.severityChanges[level])).join(" · ");
     const summary = element("p", "From " + historyLabel(comparison.base) + " to " + historyLabel(comparison.target) +
         ". Severity changes: " + severityText + ".", "compare-summary");
     const lists = element("div", undefined, "compare-lists");
-    lists.append(defectList("New defects", comparison.newDefects, "No new defects."),
-        defectList("Resolved defects", comparison.resolvedDefects, "No resolved defects."));
-    byId("comparison").replaceChildren(summary, statCards, lists);
+    lists.append(defectList(later, comparison.newDefects, partial ? "None." : "No new defects.", partial),
+        defectList(earlier, comparison.resolvedDefects, partial ? "None." : "No resolved defects.", partial));
+    output.replaceChildren(summary, statCards, lists);
+    if (partial) {
+        output.prepend(element("p", "Quality scores cannot be compared because coverage is incomplete. " +
+            "Differences may reflect unavailable checks. A missing finding does not confirm a fix.", "medium"));
+    }
 }
 
 async function runComparison() {

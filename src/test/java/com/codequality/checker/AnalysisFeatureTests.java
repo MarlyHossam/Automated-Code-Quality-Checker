@@ -50,6 +50,7 @@ class AnalysisFeatureTests {
                 .doesNotContain("IllegalStateException", "compiler exploded");
         assertThat(run(report, DetectionEngine.CUSTOM_LOGIC).status()).isEqualTo(EngineRun.Status.COMPLETED);
         assertThat(run(report, DetectionEngine.PMD_CPD).status()).isEqualTo(EngineRun.Status.SKIPPED);
+        assertThat(report.qualityScore().grade()).isNull();
         assertThat(report.qualityScore().partialCoverage()).isTrue();
     }
 
@@ -71,6 +72,8 @@ class AnalysisFeatureTests {
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
         assertThat(run(report, DetectionEngine.PMD_CPD).status()).isEqualTo(EngineRun.Status.TIMED_OUT);
+        assertThat(report.qualityScore().score()).isEqualTo(100);
+        assertThat(report.qualityScore().grade()).isNull();
         assertThat(run(report, DetectionEngine.CUSTOM_LOGIC).status()).isEqualTo(EngineRun.Status.COMPLETED);
     }
 
@@ -133,6 +136,7 @@ class AnalysisFeatureTests {
         assertThat(pmd.defectsFound()).isEqualTo(1);
         assertThat(report.defects()).singleElement().extracting(Defect::engine).isEqualTo(DetectionEngine.PMD_CPD);
         assertThat(report.qualityScore().score()).isEqualTo(98);
+        assertThat(report.qualityScore().grade()).isNull();
         assertThat(report.qualityScore().partialCoverage()).isTrue();
     }
 
@@ -333,7 +337,7 @@ class AnalysisFeatureTests {
         assertThat(comparison.unchangedDefects()).isEqualTo(1);
         assertThat(comparison.newDefects()).extracting(Defect::name).containsExactly("Potential array index out of bounds");
         assertThat(comparison.resolvedDefects()).extracting(Defect::name).containsExactly("Constant condition");
-        assertThat(comparison.scoreChange()).isEqualTo(after.qualityScore().score() - before.qualityScore().score());
+        assertThat(comparison.scoreChange()).isNull(); // Only Custom Logic ran.
         assertThat(comparison.severityChanges()).containsEntry(Severity.MEDIUM, 1).containsEntry(Severity.LOW, -1)
                 .containsEntry(Severity.HIGH, 0);
         assertThat(comparison.totalDefectsChange()).isZero();

@@ -15,8 +15,8 @@ public final class QualityScorer {
     }
 
     /**
-     * @param anyEngineCompleted false makes the score undetermined (null)
-     * @param partialCoverage    true when some engine was skipped, failed or timed out
+     * @param anyEngineCompleted true if any engine returned complete or partial results
+     * @param partialCoverage    true if any engine did not complete all checks
      */
     public static QualityScore score(Map<Severity, Integer> severityCounts, boolean anyEngineCompleted,
                                      boolean partialCoverage) {
@@ -28,7 +28,7 @@ public final class QualityScorer {
             return new QualityScore(null, null, penalty, partialCoverage);
         }
         int score = Math.max(0, 100 - penalty);
-        return new QualityScore(score, grade(score), penalty, partialCoverage);
+        return new QualityScore(score, partialCoverage ? null : grade(score), penalty, partialCoverage);
     }
 
     static String grade(int score) {

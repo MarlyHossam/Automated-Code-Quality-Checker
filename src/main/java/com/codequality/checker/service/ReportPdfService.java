@@ -87,17 +87,18 @@ public class ReportPdfService {
         QualityScore quality = report.qualityScore();
         var scoreLine = new Paragraph();
         if (quality.score() == null) {
-            scoreLine.add(new Chunk("Quality score: undetermined", heading));
-            scoreLine.add(new Chunk("   No detection engine completed.", muted));
+            scoreLine.add(new Chunk("Quality score unavailable", heading));
+            scoreLine.add(new Chunk("   No usable results were returned.", muted));
         } else {
             scoreLine.add(new Chunk(quality.score() + "/100  ", score));
-            scoreLine.add(new Chunk("Grade " + quality.grade(), heading));
+            scoreLine.add(new Chunk(quality.partialCoverage() ? "Provisional" : "Grade " + quality.grade(), heading));
             scoreLine.add(new Chunk("   Penalty " + quality.penalty() + " (HIGH 10, MEDIUM 5, LOW 2 per finding)", muted));
         }
         document.add(scoreLine);
+        if (quality.score() == null) return;
         if (quality.partialCoverage()) {
-            document.add(new Paragraph("Partial coverage: at least one engine did not run or did not finish, "
-                    + "so the score may be higher than the code deserves.", muted));
+            document.add(new Paragraph("Partial coverage: some checks could not run. Additional defects may exist. "
+                    + "A letter grade requires complete coverage.", muted));
         }
 
         var counts = table(new float[]{1, 1, 1, 1, 1});
@@ -146,9 +147,11 @@ public class ReportPdfService {
     private void addDefects(Document document, AnalysisResponse report) {
         document.add(sectionHeading("Findings"));
         if (report.defects().isEmpty()) {
-            document.add(new Paragraph(report.qualityScore().score() == null
-                    ? "No detection engine completed, so no findings are available."
-                    : "The engines that ran reported no findings.", body));
+            QualityScore quality = report.qualityScore();
+            String message = quality.score() == null ? "Code quality could not be assessed."
+                    : quality.partialCoverage() ? "The completed checks found no defects. Other checks were unavailable."
+                    : "No defects were detected.";
+            document.add(new Paragraph(message, body));
             return;
         }
         var defects = table(new float[]{0.9f, 1.3f, 1.6f, 1.8f, 6});

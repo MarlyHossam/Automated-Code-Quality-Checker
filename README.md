@@ -241,7 +241,7 @@ HTTP 200 returns a report with its ID, timestamp, filename, line count, findings
   "defects": [],
   "executionTimeMs": 30,
   "duplicatesRemoved": 0,
-  "qualityScore": {"score": 100, "grade": "A", "penalty": 0, "partialCoverage": true},
+  "qualityScore": {"score": 100, "grade": null, "penalty": 0, "partialCoverage": true},
   "engineRuns": [
     {"id":"JAVA_COMPILER","name":"Java Compiler Engine","status":"COMPLETED","durationMs":12,"defectsFound":0,"message":null},
     {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","status":"COMPLETED","durationMs":8,"defectsFound":0,"message":null},
@@ -257,7 +257,17 @@ HTTP 200 returns a report with its ID, timestamp, filename, line count, findings
 
 A defect contains `id`, `name`, `category`, `severity`, `fileName`, `lineNumber`, `columnNumber`, `description`, `suggestedSolution`, and `engine`. The engine is one of the three engine IDs above. The category remains an independent classification. Invalid fields return HTTP 400 with a `message` and a keyed `fields` object. Malformed JSON returns HTTP 400 with a `message`.
 
-A score of 100 with `partialCoverage: true` means the available checks reported no findings while coverage remained incomplete.
+### Quality scores and coverage
+
+The score starts at 100 and loses 10 points per HIGH finding, 5 per MEDIUM and 2 per LOW after deduplication, with a floor of zero. Unavailable checks add no penalty.
+
+- **Complete** — All engines completed. Grades are A from 90, B from 80, C from 70, D from 60 and F below 60.
+- **Provisional** — At least one engine returned usable results and coverage is incomplete. A numeric score now has an explicit `grade: null` when `partialCoverage` is true. A provisional 100 means only that the available checks reported no findings. Additional defects may exist.
+- **Unavailable** — No engine returned usable results. Both `score` and `grade` are null. Check for a null score first.
+
+`GET /api/history` and the base and target summaries in `GET /api/history/compare` now include the boolean `partialCoverage` alongside the existing numeric `qualityScore` and nullable `grade`. Reopening a report restores its full assessment.
+
+`scoreChange` is explicitly null unless both scores are complete and available. With incomplete coverage, count differences and the existing `newDefects` and `resolvedDefects` arrays describe observed differences only. Findings seen only in the later or earlier analysis may reflect unavailable checks. They do not establish that defects were introduced or fixed.
 
 ## Demo Mode and reports
 

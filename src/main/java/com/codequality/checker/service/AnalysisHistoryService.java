@@ -114,7 +114,9 @@ public class AnalysisHistoryService {
         }
         Integer baseScore = base.qualityScore().score();
         Integer targetScore = target.qualityScore().score();
-        Integer scoreChange = baseScore == null || targetScore == null ? null : targetScore - baseScore;
+        boolean comparable = baseScore != null && targetScore != null
+                && !base.qualityScore().partialCoverage() && !target.qualityScore().partialCoverage();
+        Integer scoreChange = comparable ? targetScore - baseScore : null;
 
         return new AnalysisComparison(HistorySummary.of(base), HistorySummary.of(target), scoreChange,
                 target.totalDefects() - base.totalDefects(), severityChanges, categoryChanges,
