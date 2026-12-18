@@ -5,28 +5,30 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0c1220">
     <title>Automated Code Quality Checker</title>
-    <link rel="stylesheet" href="/css/style.css">
-    <script type="module" src="/js/app.js"></script>
+    <link rel="stylesheet" href="/css/style.css?v=5b">
+    <script type="module" src="/js/app.js?v=5b"></script>
 </head>
 <body>
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar" aria-label="Application menu">
+        <button id="sidebar-toggle" aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar"></button>
         <a class="brand" href="#analyzer"><span class="brand-mark" aria-hidden="true">&lt;/&gt;</span><strong>Code Quality<br>Checker</strong></a>
         <nav aria-label="Main navigation">
-            <a href="#dashboard"><span aria-hidden="true">▦</span> Dashboard</a>
-            <a href="#analyzer" aria-current="page"><span aria-hidden="true">⌘</span> Code Analyzer</a>
-            <a href="#report"><span aria-hidden="true">▤</span> Analysis Report</a>
-            <a href="#history"><span aria-hidden="true">↺</span> History</a>
+            <a href="#dashboard"><span aria-hidden="true">▦</span> <b>Dashboard</b></a>
+            <a href="#analyzer" aria-current="page"><span aria-hidden="true">⌘</span> <b>Code Analyzer</b></a>
+            <a href="#report"><span aria-hidden="true">▤</span> <b>Analysis Report</b></a>
+            <a href="#history"><span aria-hidden="true">↺</span> <b>History</b></a>
         </nav>
         <div class="mode">
             <label class="mode-switch">
                 <span>Demo Mode</span>
-                <input id="demo-mode" type="checkbox" role="switch" aria-describedby="demo-help">
+                <input id="demo-mode" aria-label="Demo Mode" title="Demo Mode" type="checkbox" role="switch" aria-describedby="demo-help">
             </label>
             <small id="demo-help">Use a built-in Java example and sample findings.</small>
         </div>
     </aside>
     <main>
-        <div id="mode-notice" class="notice" hidden>Demo Mode shows illustrative findings for the unchanged built-in sample. Detection engines are not run in this mode.</div>
+        <button id="menu" hidden aria-controls="sidebar" aria-expanded="false">&#9776; Menu</button>
+        <div id="mode-notice" class="notice" hidden>Demo Mode shows predefined results for the unchanged built-in sample. Engines do not run. Leaving Demo Mode restores your live editor and discards demo edits.</div>
         <section id="dashboard" data-view hidden>
             <header class="page-header">
                 <div><h1>Dashboard</h1><p>Review the findings from your latest Java analysis.</p></div>
@@ -119,8 +121,8 @@
             <article class="panel compare">
                 <h2>Compare two analyses</h2>
                 <div class="compare-form">
-                    <label>Earlier analysis<select id="compare-base"></select></label>
-                    <label>Later analysis<select id="compare-target"></select></label>
+                    <label>Earlier analysis<select id="compare-base"></select><small class="muted"></small></label>
+                    <label>Later analysis<select id="compare-target"></select><small class="muted"></small></label>
                     <button id="compare-run" class="primary" disabled>Compare</button>
                 </div>
                 <p id="compare-status" role="status" aria-live="polite"></p>
@@ -128,5 +130,6 @@
             </article>
         </section>
     </main>
+    <div id="shade" hidden></div>
 </body>
 </html>

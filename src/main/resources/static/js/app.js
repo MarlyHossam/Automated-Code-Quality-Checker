@@ -1,7 +1,7 @@
 import {
     analyzeSource, clearHistory, compareAnalyses, fetchEngines, fetchHistory, fetchHistoryEntry, fetchPdfReport
 } from "./api.js";
-import { demoEngineNames, demoReport, sampleFileName, sampleSource } from "./demo-data.js";
+import { demoReport, sampleFileName, sampleSource } from "./demo-data.js?v=5a";
 
 const byId = id => document.getElementById(id);
 const source = byId("source");
@@ -13,18 +13,6 @@ const severities = ["HIGH", "MEDIUM", "LOW"];
 const categories = {
     SYNTAX: "Syntax", VARIABLE_DATA: "Variable & data", LOGIC: "Logic", MAINTAINABILITY: "Maintainability"
 };
-const liveSample = `public class LogicSample {
-    void checkOrder(int[] quantities) {
-        if (false) {
-            System.out.println("Checking order");
-        }
-        for (int item = 0; item <= quantities.length; item++) {
-            System.out.println(quantities[item]);
-        }
-        int pricePerItem = 100 / 0;
-        int remainingItems = 10 % 0;
-    }
-}`;
 const runStatuses = {
     COMPLETED: "Completed", PARTIAL: "Partial", FAILED: "Failed", TIMED_OUT: "Timed out", SKIPPED: "Not run"
 };
@@ -55,6 +43,56 @@ function element(tag, value, className) {
     if (className) node.className = className;
     return node;
 }
+
+function setupSidebar() {
+    const sidebar = byId("sidebar");
+    const toggle = byId("sidebar-toggle");
+    const menu = byId("menu");
+    const mobile = matchMedia("(max-width: 760px)");
+    let collapsed = false;
+    try { collapsed = localStorage.getItem("sidebarCollapsed") === "true"; } catch { /* Session only */ }
+    sidebar.querySelectorAll("nav a").forEach(link => {
+        link.title = link.querySelector("b").textContent;
+        link.setAttribute("aria-label", link.title);
+    });
+
+    function display(open = false) {
+        const overlay = mobile.matches && open;
+        const rail = !mobile.matches && collapsed;
+        document.body.classList.toggle("rail", rail);
+        document.body.classList.toggle("menu-open", overlay);
+        menu.hidden = !mobile.matches;
+        document.querySelector("main").inert = overlay;
+        byId("shade").hidden = !overlay;
+        menu.setAttribute("aria-expanded", String(overlay));
+        toggle.setAttribute("aria-expanded", String(mobile.matches ? overlay : !rail));
+        toggle.title = mobile.matches ? "Close menu" : rail ? "Expand sidebar" : "Collapse sidebar";
+        toggle.setAttribute("aria-label", toggle.title);
+        toggle.textContent = mobile.matches ? "\u00d7 Close" : "";
+        if (overlay) toggle.focus();
+        else if (mobile.matches && sidebar.contains(document.activeElement)) menu.focus();
+    }
+
+    menu.onclick = () => display(true);
+    toggle.onclick = () => {
+        if (!mobile.matches) {
+            collapsed = !collapsed;
+            try { localStorage.setItem("sidebarCollapsed", String(collapsed)); } catch { /* Session only */ }
+        }
+        display();
+    };
+    byId("shade").onclick = () => { display(); menu.focus(); };
+    sidebar.addEventListener("click", event => {
+        if (mobile.matches && event.target.closest("a")) display();
+    });
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !byId("shade").hidden) display();
+    });
+    mobile.addEventListener("change", () => display());
+    display();
+}
+
+setupSidebar();
 
 function navigate() {
     const requested = location.hash.slice(1);
@@ -175,7 +213,14 @@ function stats(id, report) {
         ])];
     byId(id).replaceChildren(...entries.map(([label, count, style]) => {
         const card = element("div", undefined, "stat");
-        card.append(element("span", label), element("strong", count, style));
+        const value = element("strong", count, style);
+        if (quality && label === "Quality score") {
+            if (quality.score == null) value.classList.add("unavailable");
+            else if (quality.partialCoverage || !quality.grade) {
+                value.replaceChildren(String(quality.score), element("small", "Provisional"));
+            }
+        }
+        card.append(element("span", label), value);
         return card;
     }));
 }
@@ -241,8 +286,8 @@ function renderEngineRuns(report) {
         const row = element("tr");
         const style = { COMPLETED: "success", PARTIAL: "medium", SKIPPED: "muted" }[run.status] ?? "error";
         row.append(element("td", run.name),
-            element("td", runStatuses[run.status] ?? run.status, style),
-            element("td", run.status === "SKIPPED" ? "—" : run.durationMs + " ms"),
+            element("td", report.origin === "demo" ? "Sample: " + runStatuses[run.status] : runStatuses[run.status] ?? run.status, style),
+            element("td", run.durationMs == null || run.status === "SKIPPED" ? "—" : run.durationMs + " ms"),
             element("td", produced(run) ? run.defectsFound : "—"),
             element("td", run.message ?? "", "muted"));
         rows.append(row);
@@ -257,11 +302,8 @@ function renderEngineRuns(report) {
 }
 
 function engineName(report, defect) {
-    if (report.origin === "demo") {
-        const name = demoEngineNames[defect.engine];
-        return name ? "Sample attribution · " + name : "";
-    }
-    return report.engines.find(engine => engine.id === defect.engine)?.name ?? "";
+    const engines = report.engines ?? report.engineRuns ?? [];
+    return engines.find(engine => engine.id === defect.engine)?.name || "Engine unavailable";
 }
 
 function emptyFindings(report) {
@@ -306,7 +348,8 @@ function renderFindings() {
         card.append(element("strong", defect.name),
             element("span", defect.severity + " · " + categories[defect.category] + " · Line " + defect.lineNumber,
                 defect.severity.toLowerCase()));
-        card.append(element("span", defect.description, "muted"));
+        card.append(element("small", engineName(report, defect)),
+            element("span", defect.description, "muted"));
         card.addEventListener("click", () => updateSelection(defect));
         box.append(card);
         if (defect.id === selectedDefect?.id) box.append(describe(defect));
@@ -412,7 +455,7 @@ async function runAnalysis() {
     const text = source.value;
     if (mode.checked) {
         if (!matchesSample()) {
-            setStatus("Use Load Sample Code to restore the original example, or turn off Demo Mode to submit your edits.", "error");
+            setStatus("Use Load Sample Code to restore the original example, or copy your edits before leaving Demo Mode.", "error");
             return;
         }
         reports.demo = { ...demoReport, origin: "demo", sourceCode: sampleSource };
@@ -443,7 +486,7 @@ async function runAnalysis() {
         if (pending !== request) return;
         reports.live = { ...result, origin: "live", sourceCode: text };
         renderEngines(result.engines, result.engineRuns);
-        setStatus(coverage(reports.live), result.qualityScore.score == null ? "error" :
+        setStatus("Analysis finished. See Detected defects for coverage.", result.qualityScore.score == null ? "error" :
             result.qualityScore.partialCoverage ? "medium" : "success");
     } catch (error) {
         if (!request.signal.aborted) {
@@ -539,6 +582,13 @@ function renderHistory() {
     const known = id => historyEntries.some(entry => entry.id === id);
     base.value = known(previous[0]) ? previous[0] : (historyEntries[1] ?? historyEntries[0])?.id ?? "";
     target.value = known(previous[1]) ? previous[1] : historyEntries[0]?.id ?? "";
+    [base, target].forEach(select => {
+        const update = () => {
+            select.nextElementSibling.textContent = select.selectedOptions[0]?.textContent ?? "";
+        };
+        select.onchange = update;
+        update();
+    });
     byId("compare-run").disabled = historyEntries.length < 2;
 }
 
@@ -591,7 +641,7 @@ function renderComparison(comparison) {
     const earlier = partial ? "Detected only in the earlier analysis" : "Resolved defects";
     const card = (label, value, style) => {
         const stat = element("div", undefined, "stat");
-        stat.append(element("span", label), element("strong", value, partial ? "" : style));
+        stat.append(element("span", label), element("strong", value, value === "Unavailable" ? "unavailable" : partial ? "" : style));
         return stat;
     };
     const change = (value, betterWhenLower) => value === 0 ? "" :
@@ -663,11 +713,7 @@ fileName.addEventListener("input", editorChanged);
 window.addEventListener("hashchange", navigate);
 byId("start-analysis").addEventListener("click", () => setTimeout(() => source.focus()));
 byId("load-sample").addEventListener("click", () => {
-    if (mode.checked) {
-        setEditor(sampleFileName, sampleSource);
-    } else {
-        setEditor("LogicSample.java", liveSample);
-    }
+    setEditor(sampleFileName, sampleSource);
 });
 byId("clear-code").addEventListener("click", () => {
     setEditor("Main.java", "");
@@ -696,11 +742,20 @@ byId("file-upload").addEventListener("change", async event => {
     }
 });
 
+let liveEditor;
 mode.checked = false;
 mode.addEventListener("change", () => {
     cancelPending();
     selectedDefect = null;
     renderEditor();
+    if (mode.checked) {
+        liveEditor = { name: fileName.value, text: source.value };
+        setEditor(sampleFileName, sampleSource);
+        if (reports.live) renderEngines(reports.live.engines);
+    } else {
+        setEditor(liveEditor.name, liveEditor.text);
+        if (reports.live) renderEngines(reports.live.engines, reports.live.engineRuns);
+    }
     byId("mode-notice").hidden = !mode.checked;
     setStatus("");
     renderReports();
