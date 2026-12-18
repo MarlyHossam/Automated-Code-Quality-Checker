@@ -82,7 +82,14 @@ class HistoryApiTests {
         JsonNode report = analyze(BUGGY.replace(" / 0;", " / 0"));
         String id = report.path("id").asText();
         var quality = report.path("qualityScore");
-        assertThat(quality.path("score").asInt(-1)).isEqualTo(90);
+        assertThat(quality.path("score").asInt(-1)).isEqualTo(88);
+        assertThat(report.path("defects")).extracting(finding -> tuple(
+                        finding.path("name").asText(), finding.path("category").asText(),
+                        finding.path("severity").asText(), finding.path("engine").asText(),
+                        finding.path("lineNumber").asInt(), finding.path("columnNumber").asInt()))
+                .containsExactlyInAnyOrder(
+                        tuple("Constant condition", "LOGIC", "LOW", "CUSTOM_LOGIC", 3, 13),
+                        tuple("Missing Semicolon", "SYNTAX", "HIGH", "JAVA_COMPILER", 4, 30));
         assertThat(quality.path("grade").isNull()).isTrue();
         assertThat(quality.path("partialCoverage").asBoolean()).isTrue();
         JsonNode list = client.getForObject("/api/history", JsonNode.class);

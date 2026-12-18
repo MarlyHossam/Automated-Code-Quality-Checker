@@ -34,6 +34,10 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class CustomLogicAnalyzer implements CodeAnalyzer {
+    private static final String PARSE_FAILURE = "The source could not be parsed, so logic checks were not run.";
+    private static final String PARTIAL_MESSAGE = "Part of the source could not be parsed, "
+            + "so logic checks ran only on the sections that were parsed reliably.";
+
     @Override
     public DetectionEngine engine() {
         return DetectionEngine.CUSTOM_LOGIC;
@@ -53,14 +57,14 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
     public EngineAnalysisResult analyzeWithStatus(String fileName, String sourceCode) {
         var configuration = new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21);
         var parsed = new JavaParser(configuration).parse(sourceCode);
-        if (!parsed.isSuccessful() || parsed.getResult().isEmpty()) {
-            return EngineAnalysisResult.failed("The source could not be parsed, so logic checks were not run.");
-        }
+        if (parsed.getResult().isEmpty()) return EngineAnalysisResult.failed(PARSE_FAILURE);
 
         var unit = parsed.getResult().orElseThrow();
+        var scope = parsed.isSuccessful() ? null : new RecoveryScope(unit, parsed.getProblems(), sourceCode);
         var defects = new ArrayList<Defect>();
 
         for (IfStmt statement : unit.findAll(IfStmt.class)) {
+            if (scope != null && !scope.allows(statement.getCondition(), RecoveryScope.nameFree(statement.getCondition()))) continue;
             var value = truth(statement.getCondition());
             if (value != null) {
                 defects.add(finding(fileName, statement.getCondition(), "Constant condition", Severity.LOW,
@@ -69,6 +73,7 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
             }
         }
         for (ConditionalExpr expression : unit.findAll(ConditionalExpr.class)) {
+            if (scope != null && !scope.allows(expression, RecoveryScope.nameFree(expression.getCondition()))) continue;
             var value = truth(expression.getCondition());
             if (value != null) {
                 defects.add(finding(fileName, value ? expression.getElseExpr() : expression.getThenExpr(),
@@ -79,24 +84,32 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
         }
         for (ForStmt loop : unit.findAll(ForStmt.class)) {
             var condition = loop.getCompare().map(LogicExpressions::unwrap).orElse(null);
-            checkInfiniteLoop(fileName, loop, loop.getBody(), condition, defects);
-            if (condition != null && LogicLoops.movesAwayFromBound(loop, condition)) {
+            if (scope != null && !scope.allows(loop, true)) continue;
+            if (scope == null || scope.allows(loop, RecoveryScope.nameFree(condition))) {
+                checkInfiniteLoop(fileName, loop, loop.getBody(), condition, defects);
+            }
+            if (condition != null && (scope == null || scope.allows(loop, RecoveryScope.selfContained(loop)))
+                    && LogicLoops.movesAwayFromBound(loop, condition)) {
                 defects.add(incorrectLoopDirection(fileName, condition));
             }
             checkArrayLoop(fileName, loop, condition, defects);
         }
         for (WhileStmt loop : unit.findAll(WhileStmt.class)) {
-            checkInfiniteLoop(fileName, loop, loop.getBody(), loop.getCondition(), defects);
-            if (LogicLoops.movesAwayFromBound(loop)) {
+            if (scope == null || scope.allows(loop, RecoveryScope.nameFree(loop.getCondition()))) {
+                checkInfiniteLoop(fileName, loop, loop.getBody(), loop.getCondition(), defects);
+            }
+            if ((scope == null || scope.allows(loop, false)) && LogicLoops.movesAwayFromBound(loop)) {
                 defects.add(incorrectLoopDirection(fileName, loop.getCondition()));
             }
         }
         for (DoStmt loop : unit.findAll(DoStmt.class)) {
+            if (scope != null && !scope.allows(loop, RecoveryScope.nameFree(loop.getCondition()))) continue;
             checkInfiniteLoop(fileName, loop, loop.getBody(), loop.getCondition(), defects);
         }
         for (BinaryExpr expression : unit.findAll(BinaryExpr.class)) {
             if (expression.getOperator() != BinaryExpr.Operator.DIVIDE
                     && expression.getOperator() != BinaryExpr.Operator.REMAINDER) continue;
+            if (scope != null && !scope.allows(expression, RecoveryScope.nameFree(expression))) continue;
             var divisor = integer(expression.getRight());
             if (divisor != null && divisor.longValue() == 0 && integral(expression.getLeft())) {
                 defects.add(finding(fileName, expression.getRight(), "Division by zero", Severity.HIGH,
@@ -104,7 +117,9 @@ public class CustomLogicAnalyzer implements CodeAnalyzer {
                         "Replace the divisor with a nonzero value."));
             }
         }
-        return EngineAnalysisResult.success(defects);
+        if (scope == null) return EngineAnalysisResult.success(defects);
+        return scope.examined() ? EngineAnalysisResult.partial(defects, PARTIAL_MESSAGE)
+                : EngineAnalysisResult.failed(PARSE_FAILURE);
     }
 
     private static Defect incorrectLoopDirection(String fileName, Expression condition) {

@@ -84,7 +84,7 @@ class CustomLogicStatusTests {
     }
 
     @Test
-    void doesNotAnalyzeAnAstRecoveredFromASourceWithParseErrors() {
+    void analyzesTheIntactConditionInAnAstRecoveredFromASourceWithParseErrors() {
         String source = "class Main { void run() { if (true) {} int value = 1 } }";
         var configuration = new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21);
         var recovered = new JavaParser(configuration).parse(source);
@@ -93,7 +93,10 @@ class CustomLogicStatusTests {
         assertThat(recovered.getProblems()).isNotEmpty();
         assertThat(recovered.getResult()).hasValueSatisfying(unit ->
                 assertThat(unit.findAll(IfStmt.class)).hasSize(1));
-        assertParseFailure(analyzer.analyzeWithStatus(FILE, source));
+        var result = analyzer.analyzeWithStatus(FILE, source);
+        assertThat(result.status()).isEqualTo(EngineAnalysisStatus.PARTIAL);
+        assertThat(result.defects()).extracting(Defect::name, Defect::lineNumber, Defect::columnNumber)
+                .containsExactly(tuple("Constant condition", 1, source.indexOf("true") + 1));
     }
 
     @Test
