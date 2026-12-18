@@ -82,3 +82,23 @@ Four alternating and twelve concurrent live requests retained independent IDs, r
 5. Combine an unused local named `spare`, a literal true condition and an unsafe cast. Check each engine's attribution. Compare unsafe and corrected submissions, reopen history and inspect JSON and PDF positions.
 
 **Readiness** — Ready for review and integration within the agreed scope. Combined-branch behavior remains to be verified by Zyad and QA.
+
+
+## Final integration update — 18 December 2026
+
+The Java Compiler Engine and MR1 functionality have been integrated with the Custom Logic and PMD & CPD engines.
+
+Final integration testing confirmed:
+
+- Unsafe numeric conversions are correctly detected and attributed to the Java Compiler Engine.
+- Safe conversions do not generate false findings in the tested scenarios.
+- Compiler and Custom Logic findings can coexist in the same analysis.
+- Malformed Java source produces appropriate coverage warnings and provisional scores.
+- Corrected submissions do not retain previous findings.
+- History, comparison, JSON and PDF reporting preserve analysis results.
+
+The final integrated application passed 723 Maven tests and two JavaScript regression tests, with no failures, errors or skipped tests.
+
+The original MR1 detection scope and limitations remain unchanged. The 570-test result documented above refers to the earlier MR1 development checkpoint.
+
+The final integration changes have been committed locally. Publication remains subject to team review and approval.

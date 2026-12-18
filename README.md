@@ -2,316 +2,691 @@
 
 ## Project Overview
 
-A university Software Quality Assurance project for reviewing Java source and reporting findings. Spring Boot serves the Dashboard, Code Analyzer, Analysis Report, and Analysis History at http://localhost:8080.
+The Automated Code Quality Checker is a web-based static analysis tool developed for the SWE314 Software Quality Assurance & Evolution course at Misr International University.
 
-The Automated Code Quality Checker is a web-based tool that brings Java source submission, static analysis, and defect reporting into one workflow. It is designed to help developers identify issues during development and give reviewers a consistent record of each finding, its location, and the suggested corrective action.
+The application analyzes Java source code to identify programming errors, potential logic defects, and maintainability issues. It combines three independent detection engines and presents their findings in a unified report containing defect categories, severity levels, source locations, descriptions, and suggested solutions.
 
-The application validates Java source submissions and reports engine coverage. The Java Compiler and Custom Logic engines are available in live analysis. PMD & CPD is registered and currently skipped. Submitted Java code is never executed.
-
-The Custom Logic Engine uses JavaParser to flag literal `if` conditions, including branches that can never run, and potential array indexing errors in incrementing `for` loops that use `index <= array.length` and access `array[index]`. It also flags division and remainder when an integral literal is used with an integer or long zero divisor. These checks use local syntax and skip source that JavaParser cannot parse. Compiler errors such as unreachable statements after `return` and literal-false `while` or `for` loops belong to the Java Compiler Engine.
+Users can paste Java source code or upload a `.java` file, review detected defects, compare previous analyses, and export reports. Submitted Java code is analyzed without being executed.
 
 ## Problem Statement
 
-Manual code inspection requires reviewers to read source carefully, recognize recurring defect patterns, and document findings consistently. The effort grows as the codebase expands or changes frequently, and the issues identified can vary with reviewer experience and available time. Automated checks can apply repeatable rules to Java source and flag candidate issues early, giving reviewers more time to investigate behavior and assess design decisions.
+Manual code inspection can be time-consuming, particularly when developers need to identify several types of defects within the same source file. The effectiveness of manual inspection also depends on the reviewer's experience and available time.
+
+The Automated Code Quality Checker addresses this problem by applying repeatable static analysis checks and presenting the results in a consistent format. It supports developers during code review but does not replace manual inspection or runtime testing.
 
 ## Project Objectives
 
-- Detect Java source defects early in the development and review cycle.
-- Reduce repetitive manual inspection by automating checks for supported defect patterns.
-- Classify findings by category and severity and identify the engine that produced each finding.
-- Provide source locations, clear descriptions, and actionable suggestions for resolving findings.
-- Improve software quality by helping developers prioritize fixes and review maintainability issues consistently.
+- Detect Java programming defects during development.
+- Reduce repetitive manual code inspection.
+- Classify findings by category and severity.
+- Identify defect locations and provide suggested solutions.
+- Support code readability and maintainability.
+- Provide consistent and accessible analysis reports.
+- Report analysis limitations when complete coverage cannot be achieved.
 
 ## Main Features
 
-### Detection engines
+| Feature | Description |
+| --- | --- |
+| Dashboard | Displays quality scores, defect counts, severity distributions, defect categories, and engine availability. |
+| Code Analyzer | Accepts pasted Java source or uploaded Java files and displays detected defects alongside the source code. |
+| Interactive Editor | Provides syntax highlighting, line numbers, scrolling, and source-line highlighting when a finding is selected. |
+| Analysis Report | Displays detailed findings, engine attribution, severity, locations, suggested solutions, and analysis coverage. |
+| Search and Filtering | Filters findings by severity, category, and search terms. |
+| Analysis History | Stores and reopens the 50 most recent live analyses in server memory. |
+| Analysis Comparison | Compares findings and quality scores between saved analyses when coverage permits. |
+| JSON Export | Downloads structured analysis results without including the submitted source code. |
+| PDF Export | Generates readable reports for saved live analyses. |
+| Demo Mode | Provides a predefined analysis example without submitting source to the live analysis API. |
+| Responsive Navigation | Provides collapsible desktop navigation and a mobile navigation menu. |
+| Partial Analysis | Retains usable findings when some analysis checks cannot be completed. |
 
-| Engine | Status | Scope |
+## Detection Engines
+
+The application integrates three detection engines. Each engine analyzes the submitted source independently and returns its findings to the shared Analysis Service.
+
+| Engine | Technology | Status |
 | --- | --- | --- |
-| Java Compiler Engine | Enabled | Java 21 syntax and compilation diagnostics with source locations and suggested solutions. |
-| Custom Logic Engine | Enabled | JavaParser checks for literal conditions, a supported array-loop pattern, and literal integer division or remainder by zero. |
-| PMD & CPD Engine | Skipped | Reserved for maintainability and code duplication checks. |
+| Java Compiler Engine | Java Compiler API (javac) | Implemented |
+| Custom Logic Engine | JavaParser | Implemented |
+| PMD & CPD Engine | PMD and Copy/Paste Detector | Implemented |
 
-### Java Compiler Engine
+### 1. Java Compiler Engine
 
-The engine parses one in-memory Java source file with javac and performs semantic analysis when parsing succeeds. It uses Java 21 language and platform APIs, disables annotation processing, and restricts classpath, source path, and module path lookup. It reports compiler errors as high-severity findings and analyzes source without generating class files.
+The Java Compiler Engine analyzes Java 21 source using an in-memory compiler task. It performs syntax analysis and, when parsing succeeds, semantic analysis.
 
-| Category | Supported findings |
-| --- | --- |
-| Syntax | Missing semicolons, parentheses, braces, and other expected tokens, unexpected end of source, invalid Java syntax, and public type and filename mismatches. |
-| Variable and data | Unresolved variables, types, packages, and other symbols, uninitialized variables, incompatible types, duplicate declarations, invalid assignment targets, and final variable reassignment. |
-| Logic | Unresolved methods, invalid method or constructor arguments, missing return statements, compiler-detected unreachable statements, invalid access, and unhandled checked exceptions. |
+Annotation processing is disabled, dependency lookup paths are restricted, and submitted source is neither executed nor compiled into generated class files.
 
-Other compiler errors can appear as generic syntax or compilation findings. The engine uses javac source locations and recovers missing coordinates from valid offsets when possible, including end-of-file positions. When no line can be recovered, it retains the other findings and reports the omitted count.
+Supported findings include:
 
-A compiler run reports partial coverage when syntax errors prevent semantic analysis, diagnostics have to be omitted, or unresolved packages or types may depend on unavailable project files or libraries. Single-file analysis cannot always distinguish a missing dependency from a misspelled type. Restricted lookup limits dependency access, and the shared timeout limits response waiting. Javac may continue after cancellation is requested.
+- Missing semicolons, brackets, parentheses, and other expected tokens.
+- Invalid Java declarations and syntax.
+- Undefined variables, types, methods, and other symbols.
+- Uninitialized variables detectable by the compiler.
+- Incompatible variable types.
+- Duplicate declarations and invalid assignments.
+- Missing return statements.
+- Compiler-detected unreachable statements.
+- Invalid method or constructor arguments.
+- Public type and filename mismatches.
+- Unsafe primitive numeric conversions within the supported MR1 scope.
 
-#### MR1 — Unsafe Type Conversion
+The engine reports compiler errors as high-severity findings and uses compiler diagnostics to identify source locations. When a location cannot be recovered, other valid findings are retained and incomplete coverage is reported.
 
-After a file passes javac without errors, the compiler checks explicit primitive numeric casts for proven range loss and fractional truncation. For example, `(byte) 300` produces 44 and `(int) 3.75` produces 3. Exact casts such as `(byte) 100` and `(int) 3.0` produce no finding. An unknown operand also produces no finding. An illegal assignment such as `byte b = 300;` keeps the existing **Incompatible Types** diagnostic.
+#### Unsafe Type Conversion — MR1
 
-`UnsafeTypeConversionScanner` walks the attributed javac tree once. It tracks known local values by declaration, applies assignment conversions, and updates or forgets values after writes. `JavacNumericEvaluator` maps literals, constants, primitive types and operators to the parser-independent `analyzer.numeric` package. This supports parentheses, unary and binary arithmetic, bitwise operations, shifts and nested casts with Java 21 promotion and overflow behavior.
+MR1 detects explicit primitive numeric casts that are legal in Java but cause provable range loss or fractional truncation.
 
-Each finding is `VARIABLE_DATA`, provisionally `HIGH`, at the opening parenthesis of the cast. The service attributes it to `JAVA_COMPILER`. Distinct casts can share a line. Each retained HIGH finding costs 10 points. The analyzer, report, history, JSON and PDF use the existing finding format.
+Examples:
 
-Mutable fields, method results and uncertain control flow can leave values unknown. The scanner conservatively forgets local facts across branches and suppresses mutable tracking in loops and other complex regions. It skips direct non-finite operands, reference casts, implicit narrowing and general floating-point precision changes. A depth limit or an unrecoverable finding location can lead to partial coverage.
+```java
+byte first = (byte) 300;
+int second = (int) 3.75;
+```
 
-The MR1 branch passed 570 permanent tests on Java 21, including 78 numeric tests and 115 compiler conversion tests. Separate Java fixtures, live API checks and headless Chrome verification are detailed in the [MR1 handover](docs/MR1-handover.md). These checks cover the agreed scope. The original assignment specification was unavailable.
+The first conversion produces 44 instead of 300. The second produces 3 instead of 3.75.
 
-### Web application (completed foundation)
+Safe conversions such as `(byte) 100` do not produce findings. Conversions with unknown operand values are not reported unless data loss can be established.
 
-| Feature | Current functionality |
-| --- | --- |
-| Interactive code editor | Accepts pasted Java source or a `.java` upload. Provides syntax highlighting, line numbers, and source-line highlighting when a finding is selected. |
-| Dashboard | Shows the latest analysis summary, severity and category distributions when findings are available, and actual backend implementation status for all three engines. |
-| Analysis Report | Presents findings with source locations, attribution, severity, suggested solutions, and engine coverage. Supports search, filters, JSON export, and PDF export for saved live reports. |
-| Analysis History | Reopens and compares recent live reports stored in server memory. |
-| Demo Mode | Demonstrates the editor, dashboard, and report with an explicitly labeled sample. The dashboard continues to show actual backend engine status. |
+The implementation uses attributed compiler trees, known local values, and Java numeric semantics to evaluate supported expressions and conversions.
+
+MR1 runs after error-free compiler attribution. It does not attempt to report unsafe conversions when compilation errors prevent this stage.
+
+Further implementation details, evaluation evidence, and limitations are available in [MR1-handover.md](docs/MR1-handover.md).
+
+### 2. Custom Logic Engine
+
+The Custom Logic Engine uses JavaParser to examine the abstract syntax tree of Java source code and identify supported programming patterns that may compile successfully but behave incorrectly.
+
+Supported checks include:
+
+- Constant and supported contradictory conditional expressions.
+- Dead branches associated with known conditions.
+- Incorrect loop conditions and directions.
+- Statically detectable infinite loops.
+- Potential array index out-of-bounds errors in supported loop patterns.
+- Division and remainder by zero involving supported integral expressions and known values.
+
+The engine uses conservative reasoning when values or control flow cannot be established reliably.
+
+#### Malformed Source Recovery
+
+When JavaParser cannot fully parse the submitted source, the engine attempts to analyze reliable portions of the recovered syntax tree.
+
+Findings from intact and independently analyzable sections can still be reported. Checks that depend on damaged or uncertain code are avoided.
+
+The engine reports partial coverage when reliable checks can be performed without completing the full analysis. If no reliable analysis is possible, it reports failure rather than producing speculative findings.
+
+### 3. PMD & CPD Engine
+
+The PMD & CPD Engine performs rule-based static analysis and duplicate code detection.
+
+PMD identifies supported code quality and maintainability issues, including:
+
+- Unused local variables and private fields.
+- Empty conditional branches.
+- Poor naming conventions.
+- Missing or insufficient documentation.
+- Excessively nested conditions.
+- Long methods.
+- Methods with excessive parameters.
+
+CPD identifies duplicated token sequences within the submitted Java file.
+
+The configured duplication threshold is 30 tokens. Other maintainability checks use configured rule thresholds, including method length, nesting depth, and parameter count.
+
+PMD and CPD execute as independent analysis stages. A PMD parsing failure does not automatically prevent CPD from detecting duplicated code.
+
+When only one stage completes successfully, available findings are retained and incomplete coverage is reported.
+
+## Assignment Requirements
+
+The application addresses the four defect categories specified in the project guidelines.
+
+| Category | Required defect | Responsible engine |
+| --- | --- | --- |
+| Syntax and Compilation | Missing semicolons or brackets | Java Compiler |
+| Syntax and Compilation | Unclosed parentheses, brackets, or quotation marks | Java Compiler |
+| Syntax and Compilation | Invalid variable or function declarations | Java Compiler |
+| Variable and Data Handling | Unused variables | PMD |
+| Variable and Data Handling | Undefined variables | Java Compiler |
+| Variable and Data Handling | Uninitialized variables | Java Compiler |
+| Variable and Data Handling | Variables declared but never used | PMD |
+| Variable and Data Handling | Incorrect variable types | Java Compiler |
+| Variable and Data Handling | Unsafe type conversions | Java Compiler |
+| Logic and Programming | Incorrect conditional expressions | Custom Logic / Java Compiler |
+| Logic and Programming | Dead code | Custom Logic / Java Compiler |
+| Logic and Programming | Empty conditional branches | PMD |
+| Logic and Programming | Statically detectable infinite loops | Custom Logic |
+| Logic and Programming | Missing return statements | Java Compiler |
+| Logic and Programming | Incorrect loop conditions | Custom Logic |
+| Logic and Programming | Possible division by zero | Custom Logic |
+| Quality and Maintainability | Duplicate code blocks | CPD |
+| Quality and Maintainability | Missing or insufficient documentation | PMD |
+| Quality and Maintainability | Poor naming conventions | PMD |
+| Quality and Maintainability | Excessive nested conditions | PMD |
+| Quality and Maintainability | Functions that are too long | PMD |
+| Quality and Maintainability | Too many function parameters | PMD |
+
+This table maps the 22 listed assignment requirements to the implemented detection capabilities. Detection remains subject to the supported patterns and limitations of each engine.
 
 ## System Architecture
 
-The Spring Boot REST API validates Java source submissions and passes them to the Analysis Service. The service calls only implemented engines, adds engine attribution to returned findings, and aggregates results by category and severity. The frontend uses the unified response for reporting and requests engine statuses independently for the Dashboard.
+The application uses a Spring Boot backend and a static web frontend.
+
+The REST API validates incoming source submissions and passes them to the Analysis Service. The service coordinates the detection engines, attributes findings, removes duplicate findings according to the shared deduplication rules, calculates quality scores, and records analysis coverage.
+
+The resulting report is returned to the frontend and stored in the in-memory analysis history.
 
 ```mermaid
 flowchart TD
-    Source["Java source input (paste or .java upload)"] --> API["Spring Boot REST API"]
+    User["User"] --> UI["Web Frontend"]
+    UI --> API["Spring Boot REST API"]
     API --> Service["Analysis Service"]
+
     Service --> Compiler["Java Compiler Engine"]
     Service --> Logic["Custom Logic Engine"]
-    Service -.-> Pmd["PMD & CPD Engine"]
-    Compiler --> Results["Unified defect results and engine status"]
+    Service --> PMD["PMD & CPD Engine"]
+
+    Compiler --> Results["Result Aggregation"]
     Logic --> Results
-    Pmd -.-> Results
-    Service --> Results
-    Results --> Frontend["Frontend reporting"]
-    Frontend --> Dashboard["Dashboard"]
-    Frontend --> Analyzer["Code Analyzer"]
-    Frontend --> Report["Analysis Report"]
-    Frontend --> History["Analysis History"]
-    Service --> Status["Engine status endpoint"]
-    Status --> Dashboard
+    PMD --> Results
+
+    Results --> Dedup["Finding Deduplication"]
+    Dedup --> Score["Quality Scoring and Coverage"]
+    Score --> Report["Unified Analysis Report"]
+
+    Report --> History["In-Memory Analysis History"]
+    Report --> UI
+
+    History --> Comparison["Analysis Comparison"]
+    History --> PDF["PDF Report Generation"]
+
+    Comparison --> UI
+    PDF --> UI
+    UI --> JSON["JSON Export"]
 ```
 
-Dashed connections show the currently skipped PMD & CPD path. Live reports include each engine's outcome and indicate incomplete coverage.
+### Analysis Workflow
 
-## Stack
+1. The user pastes Java source or uploads a Java file.
+2. The frontend submits the filename and source to the REST API.
+3. The backend validates the request.
+4. The Analysis Service coordinates the three detection engines.
+5. Each engine returns findings and its analysis status.
+6. Findings are attributed, deduplicated, and classified.
+7. The quality score and coverage state are calculated.
+8. The live analysis is stored in history and returned to the frontend.
+9. The user reviews, compares, or exports the results.
 
-| Component | Purpose |
+## Defect Classification
+
+Every finding contains the following information:
+
+| Field | Description |
 | --- | --- |
-| JDK 21 and Java Compiler API (`javax.tools`) | Build and runtime, plus compiler diagnostics for the Java Compiler Engine |
-| Spring Boot 3.5.14, Web starter and Maven plugin | Embedded Tomcat, static files, JSON REST API, and executable JAR packaging |
-| Spring Boot Validation starter | Jakarta Bean Validation for requests |
-| PMD Java 7.20.0 | PMD Java rules and CPD duplication analysis libraries for the PMD & CPD Engine |
-| JavaParser Core 3.27.1 | Java abstract syntax trees available to the Custom Logic Engine |
-| Spring Boot Test starter | JUnit 5, AssertJ, and Spring Boot integration testing |
-| Maven Wrapper 3.3.4 and Maven 3.9.14 | Repeatable builds and dependency resolution |
-| HTML5, CSS3, and vanilla JavaScript | Static UI, local code editor, and JSON export |
-| Git and GitHub | Version control and team pull requests |
+| ID | Unique finding identifier |
+| Name | Defect name |
+| Category | Defect classification |
+| Severity | HIGH, MEDIUM, or LOW |
+| Filename | Submitted Java filename |
+| Line Number | One-based source line |
+| Column Number | One-based source column, when available |
+| Description | Explanation of the detected issue |
+| Suggested Solution | Recommended corrective action |
+| Detection Engine | Engine responsible for the finding |
 
-## Setup and commands
+The four internal defect categories are:
 
-Install JDK 21 and Git. Confirm `java -version`, `javac -version`, and `git --version`. Use a JDK on `PATH` or set `JAVA_HOME` for your shell. The first build needs access to Maven Central. The wrapper downloads Maven to the user cache and Maven resolves dependencies and plugins in the local Maven repository. Later runs reuse these downloads. A global Maven installation is optional.
+- `SYNTAX`
+- `VARIABLE_DATA`
+- `LOGIC`
+- `MAINTAINABILITY`
 
-The foundation is available on `main`. Clone the repository using the following commands.
+The category and detection engine are independent. For example, the Java Compiler Engine can report syntax, variable, and logic defects.
 
-```sh
+## Quality Scoring
+
+The quality score starts at 100. Each retained finding contributes a penalty according to its severity.
+
+| Severity | Penalty per finding |
+| --- | ---: |
+| HIGH | 10 points |
+| MEDIUM | 5 points |
+| LOW | 2 points |
+
+The score is calculated as:
+
+```text
+Score = max(0, 100 - (10 × HIGH + 5 × MEDIUM + 2 × LOW))
+```
+
+For complete analyses, the following grades apply:
+
+| Score | Grade |
+| --- | --- |
+| 90–100 | A |
+| 80–89 | B |
+| 70–79 | C |
+| 60–69 | D |
+| 0–59 | F |
+
+The score is a project-defined indicator based on detected defects. It is not a guarantee of software correctness or an industry-standard quality certification.
+
+### Analysis Coverage
+
+The application distinguishes three assessment states.
+
+| Coverage | Score | Grade |
+| --- | --- | --- |
+| Complete | Numeric score | Available |
+| Provisional | Numeric score based on available findings | Unavailable |
+| Unavailable | Unavailable | Unavailable |
+
+A complete assessment indicates that all configured detection engines completed their analysis.
+
+A provisional assessment indicates that usable findings exist but some checks could not be completed. A provisional score of 100 does not guarantee that the source is defect-free.
+
+An unavailable assessment indicates that no engine returned usable analysis results.
+
+Individual engine outcomes are reported using the following statuses:
+
+- `COMPLETED`
+- `PARTIAL`
+- `FAILED`
+- `SKIPPED`
+- `TIMED_OUT`
+
+Incomplete analysis is displayed consistently in the dashboard, reports, history, comparisons, and exported results.
+
+## Analysis History and Comparison
+
+The application retains the 50 most recent live analyses in server memory.
+
+Users can reopen a saved analysis, restore its source code, review findings, download its PDF report, or compare it with another analysis.
+
+Comparisons include observed finding differences and severity counts.
+
+A numeric quality-score change is displayed only when both analyses have complete coverage.
+
+When either analysis has incomplete coverage, differences are presented as findings observed only in the earlier or later analysis. These differences do not necessarily prove that a defect was introduced or resolved.
+
+History is cleared when the application restarts. Demo analyses are not stored in live history.
+
+## Demo Mode
+
+Demo Mode provides a predefined Java example and matching illustrative analysis results.
+
+The sample demonstrates constant conditions, potential array indexing errors, division and remainder by zero, unused variables, and missing documentation.
+
+The verified demo contains seven findings and a quality score of 67/D.
+
+Demo Mode automatically loads the predefined sample. Editing the sample invalidates its associated report so that modified source is not presented with misleading results.
+
+Turning Demo Mode off restores the previous live analysis state.
+
+Demo results remain separate from live analysis history and do not contain live analysis identifiers or execution timings.
+
+## Technology Stack
+
+| Technology | Version | Purpose |
+| --- | --- | --- |
+| Java / JDK | 21 | Application development and compiler analysis |
+| Spring Boot | 3.5.14 | Backend, REST API, and embedded web server |
+| JavaParser | 3.27.1 | Abstract syntax tree and custom logic analysis |
+| PMD & CPD | 7.20.0 | Static quality analysis and duplication detection |
+| OpenPDF | 2.0.3 | PDF report generation |
+| Maven | 3.9.14 | Dependency management, builds, and testing |
+| HTML5 | — | Frontend structure |
+| CSS3 | — | Styling and responsive layout |
+| JavaScript | — | Frontend interaction and API communication |
+| JUnit 5 and AssertJ | Spring Boot managed | Automated Java testing |
+| Node.js | — | JavaScript regression tests |
+| Git and GitHub | — | Version control and team collaboration |
+
+## Installation and Setup
+
+### Prerequisites
+
+- JDK 21.
+- Git.
+- A modern web browser.
+- Internet access for the initial Maven dependency download.
+- Node.js, if running the JavaScript regression tests.
+
+A separate Maven installation is not required because the repository includes Maven Wrapper.
+
+Verify the installed tools:
+
+```bash
+java -version
+javac -version
+git --version
+```
+
+### Clone the Repository
+
+```bash
 git clone https://github.com/MarlyHossam/Automated-Code-Quality-Checker.git
 cd Automated-Code-Quality-Checker
 ```
 
-| Task | Windows PowerShell | Linux/macOS |
-| --- | --- | --- |
-| Check wrapper | `.\mvnw.cmd --version` | `./mvnw --version` |
-| Build and verify | `.\mvnw.cmd clean verify` | `./mvnw clean verify` |
-| Run tests | `.\mvnw.cmd test` | `./mvnw test` |
-| Start Spring Boot | `.\mvnw.cmd spring-boot:run` | `./mvnw spring-boot:run` |
+Use the team-approved submission branch or revision to obtain the final integrated implementation.
 
-Open http://localhost:8080. Stop the server with Ctrl+C. If the Unix script has lost its executable bit, use `sh ./mvnw` or restore the bit locally with `chmod +x mvnw`.
+### Windows PowerShell
 
-## Project structure
+Build and verify:
+
+```powershell
+.\mvnw.cmd clean verify
+```
+
+Start the application:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+### Linux and macOS
+
+Build and verify:
+
+```bash
+./mvnw clean verify
+```
+
+Start the application:
+
+```bash
+./mvnw spring-boot:run
+```
+
+If the Maven Wrapper script is not executable, run it using `sh ./mvnw` or restore its executable permission.
+
+### Access the Application
+
+Open the following address in a browser:
 
 ```text
-.
-|-- .mvn/wrapper/maven-wrapper.properties
-|-- .gitattributes
-|-- .gitignore
-|-- mvnw
-|-- mvnw.cmd
-|-- pom.xml
-|-- README.md
-`-- src/
-    |-- main/
-    |   |-- java/com/codequality/checker/
-    |   |   |-- CodeQualityApplication.java
-    |   |   |-- analyzer/
-    |   |   |   |-- CodeAnalyzer.java
-    |   |   |   |-- compiler/
-    |   |   |   |   |-- JavaCompilerAnalyzer.java
-    |   |   |   |   |-- InMemoryJavaSource.java
-    |   |   |   |   |-- CompilerDiagnosticLocationResolver.java
-    |   |   |   |   |-- CompilerDiagnosticMapper.java
-    |   |   |   |   `-- CompilerDiagnosticRules.java
-    |   |   |   |-- logic/CustomLogicAnalyzer.java
-    |   |   |   `-- pmd/PmdCpdAnalyzer.java
-    |   |   |-- controller/AnalysisController.java
-    |   |   |-- dto/
-    |   |   |   |-- AnalysisRequest.java
-    |   |   |   |-- AnalysisResponse.java
-    |   |   |   `-- EngineStatus.java
-    |   |   |-- model/
-    |   |   |   |-- Defect.java
-    |   |   |   |-- DefectType.java
-    |   |   |   |-- DetectionEngine.java
-    |   |   |   `-- Severity.java
-    |   |   `-- service/AnalysisService.java
-    |   `-- resources/
-    |       |-- application.properties
-    |       `-- static/
-    |           |-- index.html
-    |           |-- css/style.css
-    |           `-- js/
-    |               |-- app.js
-    |               |-- api.js
-    |               `-- demo-data.js
-    `-- test/java/com/codequality/checker/
-        |-- AnalysisApplicationTests.java
-        |-- AnalysisFeatureTests.java
-        |-- AnalysisServiceTests.java
-        |-- CompilerActivationApiTests.java
-        |-- HistoryApiTests.java
-        `-- analyzer/compiler/
-            |-- CompilerDiagnosticLocationResolverTests.java
-            |-- CompilerDiagnosticRulesTests.java
-            |-- JavaCompilerAnalyzerTests.java
-            `-- JavaCompilerReliabilityTests.java
+http://localhost:8080
 ```
 
-## Team responsibilities
+Stop the application using `Ctrl+C` in the terminal.
 
-Java package paths in the table are relative to `com.codequality.checker`.
+## Application Usage
 
-| Member | Recommended branch | Ownership and first task |
+1. Open the Code Analyzer.
+2. Make sure Demo Mode is disabled for live analysis.
+3. Enter a Java filename or upload a `.java` file.
+4. Paste or edit the Java source code.
+5. Select **Analyze Code**.
+6. Review the detected defects and highlighted source locations.
+7. Open the Dashboard to view the overall quality assessment.
+8. Open the Analysis Report to inspect detailed findings and engine coverage.
+9. Use the History page to reopen or compare previous analyses.
+10. Export the analysis as JSON or download its PDF report.
+
+### Example
+
+Filename: `Example.java`
+
+```java
+/**
+ * Demonstrates unsafe numeric conversion and division by zero.
+ */
+public class Example {
+    int calculate() {
+        int number = 300;
+        byte converted = (byte) number;
+        return converted / 0;
+    }
+}
+```
+
+Expected findings:
+
+| Defect | Line | Severity | Engine |
+| --- | ---: | --- | --- |
+| Unsafe Type Conversion | 7 | HIGH | Java Compiler |
+| Division by Zero | 8 | HIGH | Custom Logic |
+
+Expected quality score: 80/B with complete coverage.
+
+## Project Structure
+
+The following tree shows the main project components. Individual implementation and test classes are omitted for readability.
+
+```text
+Automated-Code-Quality-Checker/
+├── .mvn/
+│   └── wrapper/
+├── docs/
+│   └── MR1-handover.md
+├── src/
+│   ├── main/
+│   │   ├── java/com/codequality/checker/
+│   │   │   ├── analyzer/
+│   │   │   │   ├── compiler/
+│   │   │   │   ├── logic/
+│   │   │   │   ├── numeric/
+│   │   │   │   └── pmd/
+│   │   │   ├── controller/
+│   │   │   ├── dto/
+│   │   │   ├── model/
+│   │   │   └── service/
+│   │   └── resources/
+│   │       ├── application.properties
+│   │       └── static/
+│   │           ├── css/
+│   │           ├── js/
+│   │           └── index.html
+│   └── test/
+│       ├── java/com/codequality/checker/
+│       └── js/
+├── mvnw
+├── mvnw.cmd
+├── pom.xml
+└── README.md
+```
+
+## REST API
+
+| Method | Endpoint | Purpose |
 | --- | --- | --- |
-| Marly | `feature/java-compiler-engine` | Java Compiler Engine in `analyzer/compiler/`, including javac diagnostics, source-location recovery, and compiler integration tests. |
-| Mahmoud | `feature/custom-logic-engine` | Custom Logic Engine in `analyzer/logic/`. Develop checks for common logic defects. |
-| Zyad | `feature/pmd-cpd-engine` | PMD & CPD Engine in `analyzer/pmd/`. Select PMD rules and map PMD and CPD findings to the shared model. |
-| Adham | `feature/app-integration-reporting` | Spring Boot, frontend, integration, and report generation. Owns the bootstrap, `controller/`, `dto/`, `service/`, and `src/main/resources/`. |
-| Farida | `feature/qa-documentation-demo` | Test cases, QA, documentation, presentations, and video editing. Owns `src/test/`, `README.md`, and team presentation and video deliverables. |
+| GET | `/api/engines` | Retrieve configured detection engines and implementation status |
+| POST | `/api/analyze` | Submit Java source for analysis |
+| GET | `/api/history` | Retrieve saved live analysis summaries |
+| GET | `/api/history/{id}` | Retrieve a saved analysis and its source |
+| GET | `/api/history/compare` | Compare two saved analyses |
+| GET | `/api/history/{id}/report.pdf` | Download a saved PDF report |
+| DELETE | `/api/history` | Clear analysis history |
 
-### Implement an engine
+### Submit an Analysis
 
-1. Keep the engine’s `@Component` and `engine()` identifier. Spring injects one component per engine into `AnalysisService`.
-2. Implement `analyzeWithStatus(String fileName, String sourceCode)` to report request-level coverage, or use the original `analyze(String fileName, String sourceCode)` for engines that complete or throw. Treat submissions as data and keep analysis state local to each request.
-3. Return one `Defect` per finding using a UUID, category, severity, file name, one-based line, nullable one-based column, description, and suggested solution. Use the constructor without engine attribution. The service adds the engine identifier from the component and aggregates findings by category and severity. An engine may return findings in several categories.
-4. Override `isImplemented()` to return `true` when the engine and its tests are ready. The service skips pending engines. Coordinate changes to the pending-status tests with Farida and Adham.
-5. Run the wrapper tests. Include examples with and without findings, correct file and line mapping, and expected error handling.
+Endpoint:
 
-Coordinate changes to `CodeAnalyzer.java`, `model/`, `dto/`, `controller/`, `AnalysisService.java`, the wrapper, `pom.xml`, and `static/js/api.js` with affected team members before changing a shared contract or build setting.
-
-## API contract
-
-### GET /api/engines
-
-Returns an array containing one entry per configured engine. The dashboard requests this endpoint on load, including in Demo Mode. The status describes the actual backend and is separate from demo attribution.
-
-```json
-[
-  {"id":"JAVA_COMPILER","name":"Java Compiler Engine","owner":"Marly","purpose":"Reports Java syntax and compilation diagnostics.","implemented":true},
-  {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","owner":"Mahmoud","purpose":"Checks common logic mistakes in Java source.","implemented":true},
-  {"id":"PMD_CPD","name":"PMD & CPD Engine","owner":"Zyad","purpose":"Flags maintainability issues and duplicated code using PMD and CPD.","implemented":false}
-]
+```text
+POST /api/analyze
+Content-Type: application/json
 ```
 
-### POST /api/analyze
-
-Send `Content-Type: application/json` with a base file name ending in `.java` (case-insensitive, maximum 255 characters) and nonblank source (maximum 200,000 UTF-16 code units).
-
-```json
-{"fileName":"Main.java","sourceCode":"public class Main {}"}
-```
-
-HTTP 200 returns a report with its ID, timestamp, filename, line count, findings and counts, elapsed time, engine configuration, individual engine runs, deduplication metrics, and quality score. The example below is an excerpt.
+Example request:
 
 ```json
 {
   "fileName": "Main.java",
-  "totalDefects": 0,
-  "severityCounts": {"HIGH": 0, "MEDIUM": 0, "LOW": 0},
-  "categoryCounts": {"SYNTAX": 0, "VARIABLE_DATA": 0, "LOGIC": 0, "MAINTAINABILITY": 0},
-  "defects": [],
-  "executionTimeMs": 30,
-  "duplicatesRemoved": 0,
-  "qualityScore": {"score": 100, "grade": null, "penalty": 0, "partialCoverage": true},
-  "engineRuns": [
-    {"id":"JAVA_COMPILER","name":"Java Compiler Engine","status":"COMPLETED","durationMs":12,"defectsFound":0,"message":null},
-    {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","status":"COMPLETED","durationMs":8,"defectsFound":0,"message":null},
-    {"id":"PMD_CPD","name":"PMD & CPD Engine","status":"SKIPPED","durationMs":0,"defectsFound":0,"message":"Not implemented yet."}
-  ],
-  "engines": [
-    {"id":"JAVA_COMPILER","name":"Java Compiler Engine","owner":"Marly","purpose":"Reports Java syntax and compilation diagnostics.","implemented":true},
-    {"id":"CUSTOM_LOGIC","name":"Custom Logic Engine","owner":"Mahmoud","purpose":"Checks common logic mistakes in Java source.","implemented":true},
-    {"id":"PMD_CPD","name":"PMD & CPD Engine","owner":"Zyad","purpose":"Flags maintainability issues and duplicated code using PMD and CPD.","implemented":false}
-  ]
+  "sourceCode": "/** A clean Java class. */ public class Main {}"
 }
 ```
 
-A defect contains `id`, `name`, `category`, `severity`, `fileName`, `lineNumber`, `columnNumber`, `description`, `suggestedSolution`, and `engine`. The engine is one of the three engine IDs above. The category remains an independent classification. Invalid fields return HTTP 400 with a `message` and a keyed `fields` object. Malformed JSON returns HTTP 400 with a `message`.
+Request requirements:
 
-### Quality scores and coverage
+- Filename must end in `.java`, case-insensitively.
+- Filename must be a base filename with a maximum length of 255 characters.
+- Source code must not be blank.
+- Source code must not exceed 200,000 UTF-16 code units.
 
-The score starts at 100 and loses 10 points per HIGH finding, 5 per MEDIUM and 2 per LOW after deduplication, with a floor of zero. Unavailable checks add no penalty.
+Invalid requests return HTTP 400 with validation information.
 
-- **Complete** — All engines completed. Grades are A from 90, B from 80, C from 70, D from 60 and F below 60.
-- **Provisional** — At least one engine returned usable results and coverage is incomplete. A numeric score now has an explicit `grade: null` when `partialCoverage` is true. A provisional 100 means only that the available checks reported no findings. Additional defects may exist.
-- **Unavailable** — No engine returned usable results. Both `score` and `grade` are null. Check for a null score first.
+A successful response contains the analysis ID, timestamp, filename, line count, findings, severity counts, category counts, quality score, execution time, engine information, and coverage statuses.
 
-`GET /api/history` and the base and target summaries in `GET /api/history/compare` now include the boolean `partialCoverage` alongside the existing numeric `qualityScore` and nullable `grade`. Reopening a report restores its full assessment.
+### Quality Score Response Examples
 
-`scoreChange` is explicitly null unless both scores are complete and available. With incomplete coverage, count differences and the existing `newDefects` and `resolvedDefects` arrays describe observed differences only. Findings seen only in the later or earlier analysis may reflect unavailable checks. They do not establish that defects were introduced or fixed.
+Complete assessment:
 
-## Demo Mode and reports
+```json
+{
+  "score": 100,
+  "grade": "A",
+  "penalty": 0,
+  "partialCoverage": false
+}
+```
 
-Turn on Demo Mode, open Code Analyzer, select **Load Sample Code**, then **Analyze Code**. The Dashboard, Code Analyzer, and Analysis Report show the same sample report. Engine labels indicate illustrative attribution, and the dashboard status cards continue to show real backend implementation status. Editing or renaming the sample invalidates its report. Reload the original sample to run the demo again, or turn Demo Mode off to submit your edited source to the live API.
+Provisional assessment:
 
-The tab keeps live and demo reports separately until reload. A JSON export includes `origin` (`live` or `demo`) and excludes the submitted source. Demo exports use a `demo-` file name prefix and have a null execution time.
+```json
+{
+  "score": 90,
+  "grade": null,
+  "penalty": 10,
+  "partialCoverage": true
+}
+```
+
+Unavailable assessments contain null score and grade values.
+
+### Compare Analyses
+
+```text
+GET /api/history/compare?baseId={baseId}&targetId={targetId}
+```
+
+The comparison returns the earlier and later analysis summaries, observed finding differences, and score changes when both assessments have complete coverage.
+
+## Configuration
+
+The application configuration is stored in `src/main/resources/application.properties`.
+
+| Property | Value | Purpose |
+| --- | --- | --- |
+| `server.port` | 8080 | Application port |
+| `checker.engine-timeout` | 10s | Analysis engine waiting budget |
+| `checker.history.capacity` | 50 | Maximum retained history entries |
+| `logging.level.org.apache.coyote.http11` | INFO | Prevent Tomcat debug request logging from exposing submitted source |
+
+The timeout limits how long the service waits for engine results. Cancellation is requested when the waiting budget is exceeded, but immediate termination of every underlying analysis operation is not guaranteed.
 
 ## Testing and Quality Assurance
 
-`clean verify` on the compiler integration branch passed 149 tests with zero failures, errors, or skips. This includes 98 compiler-specific tests and 14 live compiler API integration cases.
+The final integration regression run on 18 December 2026 produced the following results:
 
-- Compiler tests cover classification, location recovery, direct input validation, dependency isolation, concurrency, and activation.
-- Integration tests verify request validation, compiler and Custom Logic attribution, engine outcomes, scoring, saved history, and compiler findings in decoded PDF text.
-- A headless Edge check verified live submission, source highlighting, report coverage, charts, JSON and PDF downloads, and reopening a saved analysis.
+| Test Suite | Passed | Failed | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Maven / Java tests | 723 | 0 | 0 | 0 |
+| JavaScript regression tests | 2 | 0 | 0 | 0 |
+| Total | 725 | 0 | 0 | 0 |
 
-### Bounded compiler performance measurements
+The Maven build and executable JAR packaging completed successfully.
 
-These direct analyzer measurements used JDK 21.0.11, with five runs per input after warm-up on the development machine.
+### Automated Testing
 
-| Input | Min / median / max |
-| --- | --- |
-| Valid Java with a JDK import | 37.3 / 46.9 / 58.7 ms |
-| Two syntax errors | 10.8 / 11.5 / 72.7 ms |
-| Two semantic errors | 28.8 / 30.0 / 45.8 ms |
-| Valid 200,000-character source with 2,000 methods | 51.3 / 67.1 / 143.8 ms |
+The automated tests cover:
 
-Twelve concurrent submissions through one analyzer on four workers completed in 144.8 ms wall time, with isolated diagnostics. These measurements describe the tested fixtures and environment. Worst-case latency and sustained resource use remain unmeasured.
+- Compiler diagnostics and source-location recovery.
+- Unsafe numeric conversion detection.
+- Java numeric semantics.
+- Custom Logic detection rules and malformed-source recovery.
+- PMD rules and CPD duplication detection.
+- Cross-engine integration and finding deduplication.
+- Input validation and filename preservation.
+- Quality scoring and incomplete coverage.
+- Analysis history, ordering, and comparison.
+- PDF generation and Unicode handling.
+- Request isolation and source logging.
+- Demo sample consistency.
 
-## Expected Outcome
+Run the complete Java regression suite:
 
-The application accepts Java source and presents live Java Compiler and Custom Logic findings in a single report. Developers can locate issues in the editor, prioritize them by severity, review suggested fixes, and export the results. Three-engine coverage remains a team integration goal.
-
-
-## GitHub workflow
-
-The project foundation has been published and merged into `main`. Use `main` as the starting point for future work and open pull requests into `main` for team review.
-
-Review the working tree and stage only the project files for each change. If you update the Unix wrapper, stage it with executable mode using `git add --chmod=+x mvnw`. Review the staged diff before committing. Keep `target/`, temporary files, and local IDE settings out of commits.
-
-Each member should pull the latest `main`, create their assigned feature branch, and run the wrapper tests before editing. For example, run the following from the checked-out default branch.
-
-```sh
-git pull --ff-only
-git switch -c feature/java-compiler-engine
+```powershell
+.\mvnw.cmd clean verify
 ```
 
-Commit the module changes and tests, push the feature branch, and open a pull request for team review. Use the demo workflow to verify the UI independently of engine implementation.
+Run the JavaScript regression tests:
+
+```powershell
+node --test src/test/js/demo-data.test.mjs
+```
+
+Check JavaScript syntax:
+
+```powershell
+node --check src/main/resources/static/js/app.js
+node --check src/main/resources/static/js/demo-data.js
+node --check src/test/js/check-layout.js
+```
+
+### Manual Integration Testing
+
+| Scenario | Observed Result |
+| --- | --- |
+| Mixed defects across all three engines | 8 findings, 65/D |
+| Unsafe numeric conversion | 1 finding, 90/A |
+| Severely malformed Java source | 4 syntax findings, 60 provisional |
+| Duplicate code with a syntax error | 2 findings, 85 provisional |
+| Defective code followed by corrected code | Score improved from 80/B to 100/A |
+| Syntax error introduced after correction | 1 finding, 90 provisional |
+| Independent request smoke test | Four successful responses with distinct analysis IDs |
+| History and comparison | Saved reports restored and compared correctly |
+| JSON and PDF exports | Verified against live analysis results |
+| Responsive sidebar and Demo Mode | Browser and manual acceptance checks passed |
+
+Browser verification included desktop layouts, collapsed and expanded navigation, keyboard interaction, and mobile viewport emulation.
+
+The independent request smoke test verified response isolation but was not a full simultaneous-load or scalability benchmark.
+
+For the complete requirements traceability matrix, testing strategy,
+manual test results, and testing limitations, see
+[Testing and Quality Assurance](docs/TESTING.md).
+
+
+For demonstration scenarios and presentation preparation, see
+[Application Demonstration Guide](docs/DEMO-GUIDE.md).
+## Known Limitations
+
+- The application analyzes individual Java source files rather than complete multi-file projects.
+- External dependencies and project-specific classes may be unavailable during compiler analysis.
+- Static analysis cannot detect every possible runtime or business-logic defect.
+- Custom Logic checks are limited to supported expressions, control-flow patterns, and reliably established values.
+- Unsafe conversion detection is limited to supported explicit primitive numeric casts with provable range loss or fractional truncation.
+- Malformed source may prevent some detection checks from completing.
+- PMD and CPD findings depend on configured rules and thresholds.
+- Analysis history is stored in memory and is lost when the application restarts.
+- The application is intended for a trusted local development environment. It does not provide user authentication or per-user history isolation.
+- The analysis timeout does not guarantee immediate termination of every underlying analysis task.
+- Physical mobile devices and cross-browser compatibility have not been comprehensively tested.
+- Sustained-load performance and worst-case resource consumption have not been fully evaluated.
+
+These limitations are reflected in the analysis coverage model where applicable.
+
+## Team Contributions
+
+| Member | Main Responsibilities |
+| --- | --- |
+| Marly | Java Compiler Engine, compiler diagnostics, source-location handling, unsafe type conversion detection, and integration verification |
+| Mahmoud | Custom Logic Engine, conditional expressions, loop analysis, division-by-zero detection, and logic defect rules |
+| Zyad | PMD & CPD Engine, maintainability rules, duplication detection, and engine integration |
+| Adham | Spring Boot application, REST API, frontend, shared analysis services, history, and report generation |
+| Farida | Quality assurance, project documentation, presentations, and demonstration video |
+| Layla | Integration testing and application verification |
+
+The project combines the individual detection engines with shared analysis, reporting, and testing components.
+
+## Academic Information
+
+- **University:** Misr International University
+- **Faculty:** Computer Science
+- **Course:** SWE314 — Software Quality Assurance & Evolution
+- **Semester:** Fall 2026–2027
+- **Instructor:** Dr. Wafaa Samy
+- **Project:** Automated Code Quality Checker
