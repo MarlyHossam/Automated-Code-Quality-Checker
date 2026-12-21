@@ -1,4 +1,5 @@
 export const sampleFileName = "LogicSample.java";
+
 export const sampleSource = `public class LogicSample {
     void checkOrder(int[] quantities) {
         if (false) {
@@ -9,22 +10,24 @@ export const sampleSource = `public class LogicSample {
         }
         int pricePerItem = 100 / 0;
         int remainingItems = 10 % 0;
+        int total = "Hello";
+        System.out.println(total);
     }
 }`;
 
-// Live sample snapshot without history identifiers or execution times.
+// Illustrative demo report based on expected analysis results.
 export const demoReport = {
     "fileName": "LogicSample.java",
-    "lineCount": 12,
-    "totalDefects": 7,
+    "lineCount": 14,
+    "totalDefects": 8,
     "severityCounts": {
-        "HIGH": 2,
+        "HIGH": 3,
         "MEDIUM": 1,
         "LOW": 4
     },
     "categoryCounts": {
         "SYNTAX": 0,
-        "VARIABLE_DATA": 2,
+        "VARIABLE_DATA": 3,
         "LOGIC": 4,
         "MAINTAINABILITY": 1
     },
@@ -112,13 +115,25 @@ export const demoReport = {
             "description": "This integer division or remainder uses a zero divisor.",
             "suggestedSolution": "Replace the divisor with a nonzero value.",
             "engine": "CUSTOM_LOGIC"
+        },
+        {
+            "id": "demo-8",
+            "name": "Incompatible Types",
+            "category": "VARIABLE_DATA",
+            "severity": "HIGH",
+            "fileName": "LogicSample.java",
+            "lineNumber": 11,
+            "columnNumber": 21,
+            "description": "incompatible types: java.lang.String cannot be converted to int",
+            "suggestedSolution": "Use a value compatible with the required Java type. Review assignments, arguments or return expressions as appropriate.",
+            "engine": "JAVA_COMPILER"
         }
     ],
     "duplicatesRemoved": 0,
     "qualityScore": {
-        "score": 67,
-        "grade": "D",
-        "penalty": 33,
+        "score": 57,
+        "grade": "F",
+        "penalty": 43,
         "partialCoverage": false
     },
     "executionTimeMs": null,
@@ -128,7 +143,7 @@ export const demoReport = {
             "name": "Java Compiler Engine",
             "status": "COMPLETED",
             "durationMs": null,
-            "defectsFound": 0,
+            "defectsFound": 1,
             "message": null
         },
         {

@@ -1,8 +1,7 @@
 import {
     analyzeSource, clearHistory, compareAnalyses, fetchEngines, fetchHistory, fetchHistoryEntry, fetchPdfReport
 } from "./api.js";
-import { demoReport, sampleFileName, sampleSource } from "./demo-data.js?v=5a";
-
+import { demoReport, sampleFileName, sampleSource } from "./demo-data.js?v=6";
 const byId = id => document.getElementById(id);
 const source = byId("source");
 const fileName = byId("file-name");
